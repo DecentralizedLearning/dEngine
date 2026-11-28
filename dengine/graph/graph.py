@@ -28,6 +28,15 @@ class Graph(ABC):
     def neighbors(self, source) -> Sequence:
         ...
 
+    def nodes_sort_by_neigbors_count(self, reverse: bool = False) -> Sequence:
+        """Return a new list containing all the nodes from the graph in ascending order of neighbors counts (hub last).
+        """
+        return sorted(
+            self.nodes,
+            key=lambda _x: len(self.neighbors(_x)),
+            reverse=reverse
+        )
+
 
 class DynamicGraph(Graph, ABC):
     def __init__(self, *args, **kwargs):
