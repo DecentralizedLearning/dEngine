@@ -51,6 +51,11 @@ def get_config(name: str, default_path: str = ""):
 class BUILTINS:
 
     class CORE:
+
+        class CLIENT:
+            CLIENT_DECAVG_ADAM = get_config('client_decavg_adam.yml', 'configs/core/client/client_decavg_adam.yml')
+            CLIENT_DECAVG_SELF_ADAM = get_config('client_decavg_self_adam.yml', 'configs/core/client/client_decavg_self_adam.yml')
+            CLIENT_DECAVG_SELF_WEIGHTED_ADAM = get_config('client_decavg_self_weighted_adam.yml', 'configs/core/client/client_decavg_self_weighted_adam.yml')
         CORE = get_config('core.yml', 'configs/core/core.yml')
         CORE_CENTRALIZED = get_config('core_centralized.yml', 'configs/core/core_centralized.yml')
 
