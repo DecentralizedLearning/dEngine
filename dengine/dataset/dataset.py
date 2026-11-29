@@ -1,4 +1,4 @@
-from typing import Tuple, Any, List, Optional
+from typing import Tuple, Any, List, Optional, Dict
 import threading
 from dataclasses import dataclass
 
@@ -52,7 +52,7 @@ class SupervisedDataset(VisionDataset):
                 if self._cache_needs_rebuild:
                     data, targets = self.data, self.targets
                     samples = torch.stack([self._process_img(img) for img in data])
-                    labels = [self._process_target(int(t)) for t in targets.tolist()]
+                    labels = [self._process_target(t) for t in targets.tolist()]
                     self._cache = _Cache(data, targets, samples, labels)
         return (self._cache.samples, self._cache.labels)
 
@@ -61,7 +61,7 @@ class SupervisedDataset(VisionDataset):
             img = self.transform(img)
         return img
 
-    def _process_target(self, target: int) -> Any:
+    def _process_target(self, target: Tensor) -> Any:
         if self.target_transform is not None:
             target = self.target_transform(target)
         return target
@@ -78,7 +78,7 @@ class SupervisedDataset(VisionDataset):
             samples, labels = self.cache
             return samples[index], labels[index]
 
-        img, target = self.data[index], int(self.targets[index])
+        img, target = self.data[index], self.targets[index]
         return self._process_img(img), self._process_target(target)
 
     def __len__(self) -> int:
@@ -93,3 +93,35 @@ class SupervisedDataset(VisionDataset):
     def __setstate__(self, state):
         self.__dict__.update(state)
         self._cache_lock = threading.Lock()
+
+
+class NamedSupervisedDatasetCollection(SupervisedDataset):
+    def __init__(
+        self,
+        datasets: Dict[str, SupervisedDataset]
+    ):
+        self._datasets = datasets
+
+    def __len__(self) -> int:
+        return sum([len(x) for x in self._datasets.values()])
+
+    def __getitem__(self, index: int) -> Tuple[Any, Any]:
+        length = len(self)
+        if index < 0:
+            index += length
+        if not 0 <= index < length:
+            raise IndexError(
+                f"Index {index} out of range for dataset of length {length}"
+            )
+
+        for dataset in self._datasets.values():
+            if index < len(dataset):
+                return dataset[index]
+            index -= len(dataset)
+
+        raise IndexError(index)  # unreachable if lengths are consistent
+
+    @property
+    def targets(self) -> Tensor:
+        lengths = torch.tensor([len(d) for d in self._datasets.values()])
+        return torch.repeat_interleave(torch.arange(len(lengths)), lengths)
