@@ -1,0 +1,14 @@
+client:
+  arguments:
+    include_myself: true
+    use_weighted_avg: true
+  local_model:
+    target: OVERRIDE_CLIENT_LOCAL_MODEL
+  target: DecAvgClient
+  training_engine:
+    target: TrainingEngine
+    arguments:
+      lr: 0.001
+      adam_weight_decay: 0.01
+      optimizer: AdamW
+      scheduler: cosine
