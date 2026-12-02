@@ -1,4 +1,4 @@
-from .dataset import SupervisedDataset
+from .dataset import SupervisedDataset, NamedSupervisedDatasetCollection
 from . import (
     mnist,
     emnist,

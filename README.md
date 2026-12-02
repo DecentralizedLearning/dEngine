@@ -28,79 +28,36 @@ This installs the `dengine` package along with its dependencies (PyTorch, torchv
 
 The [`examples/`](./examples) directory contains runnable projects. The simplest is `examples/MNIST`, which trains a small CNN on MNIST over a Barabási–Albert graph using decentralized averaging.
 
-A minimal experiment config looks like this:
-
-```yaml
-scenario:
-  target: This_Will_Be_Overwritten
-  arguments:
-    max_communication_rounds: 200
-
-graph:
-  target: CustomNetworking
-
-dataset:
-  train:
-    target: custom_mnist_train
-  test:
-    target: custom_mnist_test
-
-partitioning:
-  target: custom_partitioning
-  arguments:
-    validation_percentage: .2
-
-client:
-  target: CustomClient
-  training_engine:
-    target: CustomTrainingEngine
-    arguments:
-      epochs: 5
-      lr: 0.001
-      optimizer: SGD
-      training_batch_size: 128
-      validation_batch_size: 128
-  local_model:
-    target: CustomNet
-
-callbacks:
-- target: CustomCallback
-  arguments:
-    every_n_local_epochs: 5
-```
-
 You can also compose an experiment entirely from dEngine's built-in configs in code:
 
 ```python
 import dengine
-from dengine import load_experiment_from_yamls
+from dengine import BUILTINS
 from dengine.bin.simulation import run_simulation, SimulationArguments, VerbosityLevel
-from dengine.config.utils import convert_to_nested_dict
+
+cfg = dengine.load_experiment_from_yamls(
+    [
+        BUILTINS.CORE.GRAPH.BA_SMALL,
+        BUILTINS.CORE.PARTITIONING.IID,
+        BUILTINS.CORE.DATASETS.MNIST,
+        BUILTINS.CORE.CLIENT.CLIENT_DECAVG_ADAM,
+        BUILTINS.CORE.SCENARIOS.DECENTRALIZED_HOMOGENOUS,
+    ],
+    experiments_directory_root="logs/",
+    seed=123,
+)
+
+# Tweak the loaded config directly
+cfg.client.local_model.target = "CNNMnist"
+cfg.client.training_engine.arguments.update(
+    epochs=5, training_batch_size=32, validation_batch_size=128,
+)
 
 args = SimulationArguments(
-    gpus=[0],
-    dataset_directory="datasets/",
-    output_directory="logs/",
-    dump_stdout=False,
-    resume_checkpoints=False,
-    sanity_check=False,
-    seed=123,
-    torch_num_threads=1,
-    verbosity=VerbosityLevel.info,
+    gpus=[0], dataset_directory="datasets/", output_directory="logs/",
+    dump_stdout=False, resume_checkpoints=False, sanity_check=False,
+    seed=123, torch_num_threads=1, verbosity=VerbosityLevel.info,
 )
-
-cfg = load_experiment_from_yamls(
-    [
-        dengine.BUILTINS.CORE.GRAPH.BA_SMALL,
-        dengine.BUILTINS.CORE.PARTITIONING.IID,
-        dengine.BUILTINS.CORE.DATASETS.MNIST,
-        dengine.BUILTINS.CORE.SCENARIOS.DECENTRALIZED_HOMOGENOUS,
-    ],
-    experiments_directory_root=str(args.output_directory),
-    overrides=convert_to_nested_dict({"client.training_engine.arguments.epochs": 10}),
-    seed=args.seed,
-)
-
 run_simulation(args, cfg)
 ```
 
@@ -119,6 +76,7 @@ More examples:
 - [`examples/Scaffold`](./examples/Scaffold): the SCAFFOLD federated optimization algorithm.
 - [`examples/GAN`](./examples/GAN): decentralized training of a generative model.
 - [`examples/events`](./examples/events/): advanced events API and distributed runtime
+- [`examples/LLMs`](./examples/LLMs): decentralized training of large language models (requires a GPU with at least 80 GB of memory, e.g. an A100 80GB).
 
 ## Project structure
 
@@ -155,8 +113,10 @@ dEngine ships with ready-to-use configs under [`configs/core`](./configs/core), 
 
 ## Related projects
 
-- [`dengine-uciml`](https://github.com/DecentralizedLearning/dengine-uciml) — extends dEngine with support for the UCI Machine Learning datasets.
-- [`notebooks`](https://github.com/DecentralizedLearning/notebooks) — notebooks for visualizing and analyzing dEngine experiment results.
+- [`dengine-uciml`](https://github.com/DecentralizedLearning/dengine-uciml): extends dEngine with support for the UCI Machine Learning Repository datasets.
+- [`dengine-timm`](https://github.com/DecentralizedLearning/dengine-timm): extends dEngine with support for [timm](https://huggingface.co/timm) (PyTorch Image Models) architectures.
+- [`dengine-vit-pytorch`](https://github.com/DecentralizedLearning/dengine-vit-pytorch): extends dEngine with support for the Vision Transformer models from [vit-pytorch](https://github.com/lucidrains/vit-pytorch).
+- [`notebooks`](https://github.com/DecentralizedLearning/notebooks): notebooks for visualizing and analyzing dEngine experiment results.
 
 ## License
 
