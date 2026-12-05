@@ -99,12 +99,6 @@ def load_configurations(
 def main():
     parser = ArgumentParser()
     parser.add_argument(
-        "--concurrent_runs",
-        type=int,
-        default=1,
-        help="Number of configurations to run in parallel (default: 1)."
-    )
-    parser.add_argument(
         "--num_parallel_clients",
         type=int,
         default=1,
