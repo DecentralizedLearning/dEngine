@@ -97,3 +97,36 @@ class TestLabelFlipMain(unittest.TestCase):
         # The flag was accepted but never read; the configurations always ran one after the other
         with self.assertRaises(SystemExit):
             run_main('--concurrent_runs', '2')
+
+    def test_dotlist_overrides_reach_every_configuration(self):
+        stub = run_main(
+            'scenario.arguments.max_communication_rounds=2',
+            'graph.arguments.n=10',
+            'client.training_engine.arguments.lr=1e-3',
+        )
+        self.assertEqual(len(stub.loaded), 2)
+        for cfg in stub.loaded:
+            self.assertEqual(cfg.scenario.arguments['max_communication_rounds'], 2)
+            self.assertEqual(cfg.graph.arguments['n'], 10)
+            self.assertEqual(cfg.client.training_engine.arguments['lr'], 0.001)
+            # The example's own overrides are kept
+            self.assertEqual(cfg.client.training_engine.arguments['patience'], 5)
+            self.assertEqual(cfg.dataset.train.target, 'load_corrupted_mnist')
+            self.assertFalse(cfg.client.arguments['include_myself'])
+
+    def test_dotlist_overrides_take_precedence_over_flags(self):
+        stub = run_main(
+            '--debug', '--num_parallel_clients', '4',
+            'scenario.arguments.max_communication_rounds=3',
+            'scenario.arguments.num_parallel_clients=2',
+        )
+        for cfg in stub.loaded:
+            self.assertEqual(cfg.scenario.arguments['max_communication_rounds'], 3)
+            self.assertEqual(cfg.scenario.arguments['num_parallel_clients'], 2)
+            self.assertTrue(cfg.dataset.train.arguments['use_cache'])
+            self.assertTrue(cfg.client.arguments['debug_skip_training'])
+
+    def test_unknown_options_are_rejected(self):
+        for argument in ('--not_an_option', 'graph.arguments.n'):
+            with self.subTest(argument=argument), self.assertRaises(SystemExit):
+                run_main(argument)
