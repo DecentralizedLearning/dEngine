@@ -1,6 +1,7 @@
-from typing import Dict, Any
+from typing import Dict, Any, List
 from argparse import ArgumentParser
 
+from omegaconf import OmegaConf
 from pydantic import ValidationError
 
 from dengine.bin.args_parser import cli_argument_parser
@@ -96,6 +97,17 @@ def load_configurations(
     ]
 
 
+def dotlist_to_overrides(dotlist: List[str]) -> Dict[str, Any]:
+    """["a.b=2"] -> {"a.b": 2}, with values parsed as dengine-simulate parses them."""
+    parsed = OmegaConf.from_dotlist(dotlist)
+    overrides = {}
+    for arg in dotlist:
+        key = arg.split("=", 1)[0]
+        value = OmegaConf.select(parsed, key)
+        overrides[key] = OmegaConf.to_container(value) if OmegaConf.is_config(value) else value
+    return overrides
+
+
 def main():
     parser = ArgumentParser()
     parser.add_argument(
@@ -110,7 +122,11 @@ def main():
         help="Quick smoke test: skips local training and testing and runs a single communication round"
     )
     simulation_args, _ = cli_argument_parser(parser)
-    extra_arguments = parser.parse_args()
+    # Unknown arguments must be dotlist overrides, e.g. scenario.arguments.max_communication_rounds=2
+    extra_arguments, dotlist = parser.parse_known_args()
+    if not_dotlist := [arg for arg in dotlist if arg.startswith("-") or "=" not in arg]:
+        parser.error(f"unrecognized arguments: {' '.join(not_dotlist)}")
+    cli_overrides = dotlist_to_overrides(dotlist)
 
     # ┌──────────────────────────────────┐
     # │  Configuration                   │
@@ -133,7 +149,10 @@ def main():
         }
 
     try:
-        configurations = load_configurations(simulation_args, {**debug_argument, **client_parallelism_overrides})
+        configurations = load_configurations(
+            simulation_args,
+            {**debug_argument, **client_parallelism_overrides, **cli_overrides}
+        )
     except ValidationError as e:
         print("\n❌ Failed to parse the configuration due to the following validation errors: ")
         for err in e.errors():
