@@ -7,7 +7,7 @@ from dengine.bin.args_parser import cli_argument_parser
 from dengine.config.builtins import BUILTINS
 from dengine.config.utils import convert_to_nested_dict
 from dengine import load_experiment_from_yamls
-from dengine.bin.simulation import load_engine, SimulationArguments
+from dengine.bin.simulation import load_engine, run_simulation, SimulationArguments
 from dengine.partitioning.iid import random_iid_balanced
 from dengine.partitioning.noniid import random_iid_balanced_with_class_majority_hub
 from dengine.models import CNNMnist
@@ -149,6 +149,9 @@ def main():
     # └──────────────────────────────────┘
     for cfg in configurations:
         try:
+            if simulation_args.sanity_check:
+                run_simulation(simulation_args, cfg, verbose=False)
+                continue
             loaded_engine = load_engine(simulation_args, cfg, verbose=False)
             loaded_engine.run()
         except KeyboardInterrupt:
