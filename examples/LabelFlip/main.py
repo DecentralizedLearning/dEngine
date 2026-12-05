@@ -113,7 +113,7 @@ def main():
     parser.add_argument(
         "--debug",
         action="store_true",
-        help="Sets the argument client.arguments.debug_skip_training=true"
+        help="Quick smoke test: skips local training and testing and runs a single communication round"
     )
     simulation_args, _ = cli_argument_parser(parser)
     extra_arguments = parser.parse_args()
@@ -132,7 +132,10 @@ def main():
     if extra_arguments.debug:
         debug_argument = {
             "client.arguments.debug_skip_training": True,
-            "client.arguments.debug_skip_test": True
+            "client.arguments.debug_skip_test": True,
+            # ConfusionMatrixDumpOnAggregationEnd still scores the test set after every
+            # aggregation, so 1000 rounds would take hours even without training
+            "scenario.arguments.max_communication_rounds": 1,
         }
 
     try:
