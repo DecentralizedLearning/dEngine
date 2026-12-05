@@ -5,6 +5,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
+import torch
+
 import dengine.bin.simulation as simulation
 
 EXAMPLE_DIR = Path(__file__).resolve().parents[1] / 'examples' / 'LabelFlip'
@@ -23,6 +25,7 @@ def _load_labelflip_main():
 
 
 LABELFLIP = _load_labelflip_main()
+CORRUPTION = sys.modules['corruption']
 
 
 class EngineStub:
@@ -130,3 +133,33 @@ class TestLabelFlipMain(unittest.TestCase):
         for argument in ('--not_an_option', 'graph.arguments.n'):
             with self.subTest(argument=argument), self.assertRaises(SystemExit):
                 run_main(argument)
+
+
+class TestCorruptedSupervisedDataset(unittest.TestCase):
+    def setUp(self):
+        data = torch.zeros(4, 1, 2, 2, dtype=torch.uint8)
+        data[2:] = 255  # samples 2 and 3 are the white "4"s
+        self.targets = torch.tensor([9, 9, 4, 4])
+        self.data = data
+
+    def make_dataset(self, use_cache):
+        return CORRUPTION.CorruptedSupervisedDataset(
+            data=self.data.clone(), targets=self.targets, use_cache=use_cache, alpha=1.0, collateral_label=4
+        )
+
+    def test_corruption_after_the_cache_is_built_is_visible(self):
+        dataset = self.make_dataset(use_cache=True)
+        self.assertEqual(float(dataset[0][0].max()), 0.0)  # reading a sample builds the cache
+        dataset.corrupt_in_place_by_index([0])
+        self.assertEqual(int(dataset.data[0].max()), 255)
+        self.assertTrue(torch.equal(dataset[0][0], dataset.data[0]))
+
+    def test_cached_and_uncached_reads_agree_after_corruption(self):
+        cached, uncached = self.make_dataset(use_cache=True), self.make_dataset(use_cache=False)
+        _ = cached[0], uncached[0]
+        torch.manual_seed(0)
+        cached.corrupt_in_place_by_index([0, 1])
+        torch.manual_seed(0)
+        uncached.corrupt_in_place_by_index([0, 1])
+        for i in range(4):
+            self.assertTrue(torch.equal(cached[i][0], uncached[i][0]))
