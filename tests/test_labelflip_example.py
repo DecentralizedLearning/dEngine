@@ -92,3 +92,8 @@ class TestLabelFlipMain(unittest.TestCase):
             self.assertEqual(cfg.scenario.arguments['max_communication_rounds'], 1000)
             self.assertNotIn('debug_skip_training', cfg.client.arguments)
             self.assertNotIn('debug_skip_test', cfg.client.arguments)
+
+    def test_concurrent_runs_is_not_accepted(self):
+        # The flag was accepted but never read; the configurations always ran one after the other
+        with self.assertRaises(SystemExit):
+            run_main('--concurrent_runs', '2')
