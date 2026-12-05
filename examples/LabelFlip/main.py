@@ -173,7 +173,7 @@ def main():
         except KeyboardInterrupt:
             return
         except Exception as e:
-            raise RuntimeError(f"Config {configurations} failed: {e}") from e
+            raise RuntimeError(f"Config {cfg.name} failed: {e}") from e
 
 
 if __name__ == "__main__":
