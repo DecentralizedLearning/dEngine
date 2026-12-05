@@ -61,6 +61,8 @@ All the logic is in [`corruption.py`](corruption.py):
 
 Run from this directory, since `main.py` imports `corruption` as a local module.
 
+A full run is long: one configuration (1000 rounds) takes about 10 hours on an RTX 2060 laptop GPU with `--num_parallel_clients 8`, and `main.py` runs two. Use `--sanity_check` or `--debug` for a quick check.
+
 ```bash
 # Validate the configurations without training
 python main.py --sanity_check
@@ -71,8 +73,8 @@ python main.py --seed 123
 # Train clients in parallel within each simulation (enables dataset caching)
 python main.py --seed 123 --num_parallel_clients 25
 
-# Quick smoke test: build everything, skip training and testing
+# Quick smoke test: build everything, run one round without training
 python main.py --debug
 ```
 
-The standard simulator options also apply, e.g. `--gpu -1` for CPU, `--output_directory` and `--dataset_directory`.
+The standard simulator options also apply, e.g. `--gpu -1` for CPU, `--output_directory` and `--dataset_directory`, as do configuration overrides such as `scenario.arguments.max_communication_rounds=2`.
