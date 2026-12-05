@@ -77,3 +77,18 @@ class TestLabelFlipMain(unittest.TestCase):
         stub.load_engine = interrupted_engine
         run_main(stub=stub)
         self.assertEqual([cfg.name for cfg in stub.loaded], [UNBALANCED])
+
+    def test_debug_runs_a_single_round_without_training_or_testing(self):
+        stub = run_main('--debug')
+        self.assertEqual(len(stub.loaded), 2)
+        for cfg in stub.loaded:
+            self.assertEqual(cfg.scenario.arguments['max_communication_rounds'], 1)
+            self.assertTrue(cfg.client.arguments['debug_skip_training'])
+            self.assertTrue(cfg.client.arguments['debug_skip_test'])
+
+    def test_without_debug_runs_1000_rounds_with_training(self):
+        stub = run_main()
+        for cfg in stub.loaded:
+            self.assertEqual(cfg.scenario.arguments['max_communication_rounds'], 1000)
+            self.assertNotIn('debug_skip_training', cfg.client.arguments)
+            self.assertNotIn('debug_skip_test', cfg.client.arguments)
