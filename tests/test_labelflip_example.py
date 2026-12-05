@@ -134,6 +134,12 @@ class TestLabelFlipMain(unittest.TestCase):
             with self.subTest(argument=argument), self.assertRaises(SystemExit):
                 run_main(argument)
 
+    def test_failure_names_only_the_failing_configuration(self):
+        with self.assertRaises(RuntimeError) as raised:
+            run_main(stub=EngineStub(error=ValueError('boom')))
+        message = str(raised.exception)
+        self.assertEqual(message, f'Config {UNBALANCED} failed: boom')
+
 
 class TestCorruptedSupervisedDataset(unittest.TestCase):
     def setUp(self):
