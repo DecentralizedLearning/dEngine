@@ -1,0 +1,79 @@
+import importlib.util
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import MagicMock, patch
+
+import dengine.bin.simulation as simulation
+
+EXAMPLE_DIR = Path(__file__).resolve().parents[1] / 'examples' / 'LabelFlip'
+UNBALANCED = 'Unbalanced Corruption,DecAvg,CNNMnist'
+BALANCED = 'Balanced Corruption,DecAvg,CNNMnist'
+
+
+def _load_labelflip_main():
+    # main.py imports `corruption` as a top-level module, as when run from its folder
+    if str(EXAMPLE_DIR) not in sys.path:
+        sys.path.insert(0, str(EXAMPLE_DIR))
+    spec = importlib.util.spec_from_file_location('labelflip_main', EXAMPLE_DIR / 'main.py')
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+LABELFLIP = _load_labelflip_main()
+
+
+class EngineStub:
+    """Stands in for dengine's load_engine: records configurations, trains nothing."""
+
+    def __init__(self, error=None):
+        self.error = error
+        self.loaded = []
+        self.ran = []
+
+    def load_engine(self, args, cfg, *_, **__):
+        self.loaded.append(cfg)
+        if self.error is not None:
+            raise self.error
+        engine = MagicMock()
+        engine.run.side_effect = lambda: self.ran.append(cfg.name)
+        return engine
+
+
+def run_main(*argv, stub=None):
+    stub = stub or EngineStub()
+    with tempfile.TemporaryDirectory() as output_directory:
+        argv = ['main.py', '--seed', '123', '--gpu', '-1', '--output_directory', output_directory, *argv]
+        with (
+            patch.object(sys, 'argv', argv),
+            patch.object(simulation, 'load_engine', stub.load_engine),
+            patch.object(LABELFLIP, 'load_engine', stub.load_engine, create=True),
+        ):
+            LABELFLIP.main()
+    return stub
+
+
+class TestLabelFlipMain(unittest.TestCase):
+    def test_runs_both_configurations_in_order(self):
+        stub = run_main()
+        self.assertEqual(stub.ran, [UNBALANCED, BALANCED])
+
+    def test_sanity_check_loads_every_configuration_without_training(self):
+        stub = run_main('--sanity_check')
+        self.assertEqual([cfg.name for cfg in stub.loaded], [UNBALANCED, BALANCED])
+        self.assertEqual(stub.ran, [])
+
+    def test_keyboard_interrupt_stops_all_configurations(self):
+        stub = EngineStub()
+        original = stub.load_engine
+
+        def interrupted_engine(*args, **kwargs):
+            engine = original(*args, **kwargs)
+            engine.run.side_effect = KeyboardInterrupt
+            return engine
+
+        stub.load_engine = interrupted_engine
+        run_main(stub=stub)
+        self.assertEqual([cfg.name for cfg in stub.loaded], [UNBALANCED])
