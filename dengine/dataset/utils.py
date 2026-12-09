@@ -39,7 +39,10 @@ def filter_integer_targets(
         return dataset
 
     if (allowed_targets is not None) and (exclude_targets is not None):
-        raise ValueError('Arguments "exclude" and "include" are mutually exclusive')
+        raise ValueError('Arguments "allowed_targets" and "exclude_targets" are mutually exclusive')
+
+    if (allowed_targets is not None) and len(allowed_targets) == 0:
+        raise ValueError("Empty allowed_targets, no classes would be selected")
 
     labels = allowed_targets if allowed_targets is not None else exclude_targets
     if labels is None or len(labels) == 0:
@@ -48,6 +51,10 @@ def filter_integer_targets(
     mask = torch.isin(dataset.targets, selected)
     if exclude_targets is not None:
         mask = ~mask
+
+    if not mask.any():
+        raise ValueError("Filter excluded all samples in the dataset")
+
     dataset.data = dataset.data[mask]
     dataset.targets = dataset.targets[mask]
     return dataset
