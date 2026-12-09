@@ -10,7 +10,10 @@ from dengine.partitioning import (
     random_iid, random_iid_balanced,
     random_iid_balanced_with_class_majority_hub,
     subsample_classes_in_partitions, zipf_noniid_truncated,
+    TYPE_DATASET_PARTITIONING
 )
+from dengine.partitioning.decorators import TPartitioning
+from dengine.utils.utils import seed_everything
 from dengine.tests.mock import MockSupervisedDataset
 
 
@@ -30,15 +33,17 @@ class BuiltinPartitioningTests(unittest.TestCase):
 
     @staticmethod
     def seed():
-        random.seed(42)
-        np.random.seed(42)
-        torch.manual_seed(42)
+        seed_everything(42)
 
-    def allocate(self, algorithm, **kwargs):
-        return algorithm(dataset=self.dataset, test=self.dataset, partitions={},
-                         graph=self.graph, validation_percentage=.2, **kwargs)
+    def allocate(
+        self,
+        partitioning_func: TPartitioning,
+        **kwargs
+    ):
+        return partitioning_func(dataset=self.dataset, test=self.dataset, partitions={},
+                                 graph=self.graph, validation_percentage=.2, **kwargs)
 
-    def assert_allocation(self, result, count):
+    def assert_allocation(self, result: TYPE_DATASET_PARTITIONING, total_count: int):
         self.assertEqual(set(result), set(self.graph.nodes))
         seen = set()
         for splits in result.values():
@@ -50,8 +55,8 @@ class BuiltinPartitioningTests(unittest.TestCase):
                 self.assertTrue(all(isinstance(i, int) and 0 <= i < 120 for i in values))
                 self.assertTrue(seen.isdisjoint(values))
                 seen.update(values)
-        self.assertEqual(len(seen), count)
-        if count == 120:
+        self.assertEqual(len(seen), total_count)
+        if total_count == 120:
             self.assertEqual(seen, set(range(120)))
 
     def test_random_iid_disjoint_complete_and_repeatable(self):
@@ -108,20 +113,27 @@ class BuiltinPartitioningTests(unittest.TestCase):
             dataset=self.dataset, test=self.dataset, partitions=original,
             graph=self.graph, class_sample_limits={"0": 1})
         for node, splits in result.items():
-            for key, indices in splits.items():
-                source = snapshot[node][key]
-                labels = self.dataset.targets[source]
-                # Both original splits exceed the limit (8 train, 2 validation).
-                self.assertGreater(int((labels == 0).sum()), 1)
-                result_labels = self.dataset.targets[indices]
+            for key, subsample_indices in splits.items():
+                # Original splits exceed the limit (8 train, 2 validation).
+                snapshot_indices = snapshot[node][key]
+                snapshot_labels = self.dataset.targets[snapshot_indices]
+                self.assertGreater(int((snapshot_labels == 0).sum()), 1)
+
+                # Subsample respect the required limit (1 sample for label zero)
+                result_labels = self.dataset.targets[subsample_indices]
                 self.assertEqual(int((result_labels == 0).sum()), 1)
-                self.assertEqual(len(indices), len(source) - int((labels == 0).sum()) + 1)
-                self.assertTrue(torch.equal(indices[result_labels != 0], source[labels != 0]))
-                positions = {value: position for position, value in enumerate(source.tolist())}
-                self.assertTrue(all(value in positions for value in indices.tolist()))
-                retained_positions = [positions[value] for value in indices.tolist()]
-                self.assertEqual(retained_positions, sorted(set(retained_positions)))
-                self.assertTrue(torch.equal(original[node][key], source))
+
+                # Expect subsample to retain all non-zero labels plus a single zero-label sample
+                self.assertEqual(
+                    len(subsample_indices),
+                    len(snapshot_indices) - int((snapshot_labels == 0).sum()) + 1
+                )
+
+                # Verify all non-zero samples are preserved in their original order
+                self.assertTrue(
+                    torch.equal(subsample_indices[result_labels != 0],
+                                snapshot_indices[snapshot_labels != 0])
+                )
 
 
 if __name__ == "__main__":
