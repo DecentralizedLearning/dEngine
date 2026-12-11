@@ -1,0 +1,56 @@
+EXPERIMENT_VERSION: '1'
+callbacks:
+- arguments: null
+  target: ConfusionMatrixDumpOnCommRoundEndCallback
+- arguments: null
+  target: ConfusionMatrixDumpOnAggregationEnd
+client:
+  arguments:
+    include_myself: true
+    use_weighted_avg: true
+  local_model:
+    arguments: null
+    target: CNNMnist
+  target: DecAvgClient
+  training_engine:
+    arguments:
+      epochs: 10
+      lr: 0.001
+      optimizer: SGD
+      sgd_momentum: 0.9
+      training_batch_size: 96
+      validation_batch_size: 512
+    target: TrainingEngine
+dataset:
+  postprocessing: null
+  test:
+    arguments:
+      train: false
+      use_cache: true
+    target: mnist
+  train:
+    arguments:
+      train: true
+      use_cache: true
+    target: mnist
+graph:
+  arguments:
+    m: 1
+    n: 5
+    nx_class: barabasi_albert_graph
+    seed: 123
+  target: NXGraph
+name: mnist,BA,DecAvg,CNNMnist
+partitioning:
+  arguments:
+    minimum_training_samples_per_class: 8
+    validation_percentage: 0.2
+    zipf_alpha: 1.6
+  target: zipf_noniid_truncated
+scenario:
+  arguments:
+    common_init: true
+    max_communication_rounds: 200
+  target: VanillaDecentralizedSynch
+seed: 123
+target: null
