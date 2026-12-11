@@ -49,8 +49,7 @@ class Dependency:
         *args, **kwargs
     ):
         self._dependency = dependency
-        args = args
-        kwargs = kwargs
+        self._kwargs = kwargs
 
     def resolve(self, event: Event, engine: ScenarioEventEngine):
         signature = inspect.signature(self._dependency)
@@ -61,6 +60,7 @@ class Dependency:
         resolved_kwargs.update(
             resolve_events_and_engine(signature, event=event, engine=engine)
         )
+        resolved_kwargs.update(self._kwargs)
         return self._dependency(**resolved_kwargs)
 
 
@@ -95,7 +95,7 @@ def resolve_if_dependency(param: inspect.Parameter, event: Event, engine: Scenar
     """Extracts the dependency object from the parameter annotation"""
     if param.default and isinstance(param.default, Dependency):
         return param.default.resolve(event, engine)
-    return param
+    return param.default
 
 
 def format_lap(lap: datetime):
