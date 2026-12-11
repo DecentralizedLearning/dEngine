@@ -1,5 +1,7 @@
 import os
 import argparse
+import json
+from pathlib import Path
 
 import httpx
 import yaml
@@ -7,9 +9,23 @@ import yaml
 SERVER = os.environ.get("DENGINE_API_BASE_URL", "http://localhost:8000") + "/simulation"
 
 
+def _read_config(path):
+    with open(path) as f:
+        if Path(path).suffix.lower() == ".json":
+            data = json.load(f)
+        else:
+            data = yaml.safe_load(f)
+    if data is None:
+        return {}
+    if not isinstance(data, dict):
+        raise ValueError(f"{path}: expected a mapping at the top level, got {type(data).__name__}")
+    return data
+
+
 def load(args):
-    with open(args.config) as f:
-        config = yaml.safe_load(f)
+    config = {}
+    for path in args.configs:
+        config.update(_read_config(path))
     httpx.post(f"{SERVER}/engine/load", json=config, timeout=None).raise_for_status()
     print("ok")
 
@@ -25,7 +41,7 @@ def _main():
     sub = parser.add_subparsers(required=True)
 
     p = sub.add_parser("load")
-    p.add_argument("config")
+    p.add_argument("configs", nargs="+", help="JSON or YAML config files, merged in order")
     p.set_defaults(func=load)
 
     peers = sub.add_parser("peers").add_subparsers(required=True)
