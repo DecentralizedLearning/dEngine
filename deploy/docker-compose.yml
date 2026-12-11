@@ -1,3 +1,36 @@
+# Topology:
+#
+#    peer-entrypoint
+#     /           \
+# peer-1         peer-2
+#   |               |
+# peer-3         peer-4
+#
+
+x-dengine-peer: &dengine-peer
+  image: dengine:local
+  build:
+    context: ..
+    dockerfile: deploy/Dockerfile
+    args:
+      TORCH_CPU: ${TORCH_CPU:-false}
+  restart: unless-stopped
+  env_file:
+    - .env.local
+  expose:
+    - "8000"
+  healthcheck:
+    test: ["CMD", "curl", "-fsS", "http://localhost:8000/health"]
+    interval: 20s
+    timeout: 3s
+    retries: 5
+    start_period: 30s
+  entrypoint: ["bash", "/opt/app/dengine/deploy/peer-entrypoint.bash"]
+  volumes:
+    - dengine-datasets:/opt/app/dengine/datasets
+    - ./config.json:/opt/app/dengine/config.json:ro
+    - ./peer-entrypoint.bash:/opt/app/dengine/deploy/peer-entrypoint.bash:ro
+
 services:
   silo:
     image: docker.io/pgsty/silo:latest
@@ -5,23 +38,54 @@ services:
     restart: unless-stopped
     command: server /data --console-address ":9001"
     ports:
-      - "9000:9000"   # S3 API
-      - "9001:9001"   # Web Console UI
+      - "127.0.0.1:9000:9000"   # S3 API
+      - "127.0.0.1:9001:9001"   # Web console
     volumes:
       - silo-data:/data
     env_file:
       - .env.local
 
-  dengine-worker:
-    container_name: dengine-worker
-    restart: unless-stopped
-    build:
-      context: ..
-      dockerfile: deploy/Dockerfile
+  dengine-entrypoint:
+    <<: *dengine-peer
+    container_name: peer-entrypoint
     ports:
-      - 8000:8000
-    env_file:
-      - .env.local
+      - "127.0.0.1:8001:8000"
+    environment:
+      DENGINE_OUTPUT_DIRECTORY: /opt/logs/
+      PEERS_API_BASE_URL: http://peer-1:8000,http://peer-2:8000
+    depends_on:
+      dengine-peer-1: { condition: service_healthy }
+      dengine-peer-2: { condition: service_healthy }
+
+  dengine-peer-1:
+    <<: *dengine-peer
+    container_name: peer-1
+    environment:
+      DENGINE_OUTPUT_DIRECTORY: /opt/logs/
+      PEERS_API_BASE_URL: http://peer-3:8000
+    depends_on:
+      dengine-peer-3: { condition: service_healthy }
+
+  dengine-peer-2:
+    <<: *dengine-peer
+    container_name: peer-2
+    environment:
+      DENGINE_OUTPUT_DIRECTORY: /opt/logs/
+      PEERS_API_BASE_URL: http://peer-4:8000
+    depends_on:
+      dengine-peer-4: { condition: service_healthy }
+
+  dengine-peer-3:
+    <<: *dengine-peer
+    container_name: peer-3
+    environment:
+      DENGINE_OUTPUT_DIRECTORY: /opt/logs/
+
+  dengine-peer-4:
+    <<: *dengine-peer
+    container_name: peer-4
+    environment:
+      DENGINE_OUTPUT_DIRECTORY: /opt/logs/
 
 volumes:
   silo-data:
@@ -29,4 +93,11 @@ volumes:
     driver_opts:
       o: bind
       type: none
-      device: ${VOLUMES_PATH_PREFIX:-../volumes/}silo-data
+      device: ${VOLUMES_PATH_PREFIX:-${PWD}/volumes/}silo-data
+
+  dengine-datasets:
+    driver: local
+    driver_opts:
+      o: bind
+      type: none
+      device: ${VOLUMES_PATH_PREFIX:-${PWD}/volumes/}dEngine-datasets

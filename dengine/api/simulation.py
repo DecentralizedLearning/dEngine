@@ -1,5 +1,5 @@
 from pathlib import Path
-from typing import List, Union
+from typing import List, Union, Optional
 from urllib.parse import urljoin
 from datetime import datetime, timezone
 import jwt
@@ -9,6 +9,7 @@ import io
 import torch
 from fastapi.responses import StreamingResponse
 from fastapi import APIRouter, Response, status, Depends, HTTPException
+from fastapi import Query
 
 from dengine.config.configuration import ExperimentConfiguration
 from dengine.scenarios.event_api.events import Event
@@ -18,7 +19,13 @@ from dengine.scenarios.scenario import GenericClient
 from dengine.bin.simulation import VerbosityLevel
 from dengine.bin.simulation import load_engine, SimulationArguments
 from .dependencies import get_engine
-from .schemas import ClientListSchema, PresignedModelDownloadURL, JWTTokenPresignedModelDownloadURL
+from .schemas import (
+    ClientListSchema,
+    PresignedModelDownloadURL,
+    JWTTokenPresignedModelDownloadURL,
+    RemoteEngineView,
+    PostRemoteEngineSchema
+)
 
 
 def decode_token_or_raise_400(token: str, secret: str):
@@ -40,7 +47,6 @@ class SimulationAPI:
         self._datasets_directory = datasets_directory
 
         self._jwt_secret = jwt_secret
-        self._presigned_url_get_endpoint = "client/model/download"
         self._api_base_url = api_base_url
 
         self._router = APIRouter(
@@ -50,9 +56,11 @@ class SimulationAPI:
         self._router.add_api_route("/sanity_check", self.sanity_check, methods=["POST"])
         self._router.add_api_route("/event/new", self.add_events, methods=["POST"])
         self._router.add_api_route("/event/all", self.list_all_events, methods=["GET"])
-        self._router.add_api_route("/load", self.load, methods=["POST"])
+        self._router.add_api_route("/engine/peers", self.add_remote_engines, methods=["POST"])
+        self._router.add_api_route("/engine/peers", self.get_remote_engines, methods=["GET"])
+        self._router.add_api_route("/engine/load", self.load, methods=["POST"])
         self._router.add_api_route("/client/all", self.list_all_clients, methods=["GET"])
-        self._router.add_api_route(f"/{self._presigned_url_get_endpoint}", self.client_model_download, methods=["GET"])
+        self._router.add_api_route("/client/model/download", self.client_model_download, methods=["GET"])
         self._router.add_api_route("/client/{UUID}/model/download", self.client_model_presigned_url, methods=["GET"])
 
     async def sanity_check(self, config: ExperimentConfiguration):
@@ -93,14 +101,32 @@ class SimulationAPI:
         load_engine(args, config, engine)
         return {"status": "success"}
 
-    async def list_all_clients(
+    async def add_remote_engines(
+        self,
+        remotes: PostRemoteEngineSchema,
+        engine: DistributedEngine[GenericClient] = Depends(get_engine)
+    ) -> List[RemoteEngineView]:
+        try:
+            _engines = engine.add_remote_engines([x.url for x in remotes.engines])
+        except ValueError as e:
+            raise HTTPException(422, detail=e.args[0])
+        return [RemoteEngineView(url=e.url) for e in _engines]
+
+    async def get_remote_engines(
         self,
         engine: DistributedEngine[GenericClient] = Depends(get_engine)
+    ) -> List[RemoteEngineView]:
+        return [RemoteEngineView(url=e.url) for e in engine.get_remote_engines()]
+
+    async def list_all_clients(
+        self,
+        depth: Optional[int] = Query(None, ge=0),
+        engine: DistributedEngine[GenericClient] = Depends(get_engine),
     ) -> List[ClientListSchema]:
-        clients = engine.get_all_clients()
+        clients = engine.get_all_clients(depth=depth)
         return [
             ClientListSchema.model_validate({
-                "UUID": c.UUID
+                "UUID": c.UUID,
             })
             for c in clients
         ]

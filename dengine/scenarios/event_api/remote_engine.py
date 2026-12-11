@@ -62,10 +62,11 @@ class RemoteEngine(SyncEngine[RemoteClient]):
         self._base_url = api_base_url.rstrip("/") + "/"
         self._httpx_client = httpx.Client(base_url=self._base_url)
 
-    def list_all_clients(self) -> List[RemoteClient]:
+    def list_all_clients(self, depth: Optional[int] = None) -> List[RemoteClient]:
         """Fetch all client UUIDs from the API and instantiate RemoteClient wrappers."""
         url = self.API_PATH_LIST_ALL_CLIENTS.lstrip("/")
-        response = self._httpx_client.get(url)
+        params = {"depth": depth} if depth is not None else {}
+        response = self._httpx_client.get(url, params=params)
         response.raise_for_status()
 
         raw_clients = response.json()
@@ -88,6 +89,10 @@ class RemoteEngine(SyncEngine[RemoteClient]):
     @property
     def clients(self) -> Dict[str, RemoteClient]:
         return {client.UUID: client for client in self.list_all_clients()}
+
+    @property
+    def url(self) -> str:
+        return self._base_url
 
     def download_model(
         self,

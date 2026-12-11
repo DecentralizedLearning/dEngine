@@ -151,4 +151,3 @@ Throughout these few lines, I will refer to **"blind contributions"** as PRs for
 
   If the answers to these questions are positive, then please contact me personally via email (samuele.sabella@iit.cnr.it). The project is still basically a solo-developer project and sharing the experience in the field is extremely valuable.
 * In case you do not agree with the policy, you are free to fork this repo and manage it as you like since it is distributed with an MIT license.
-

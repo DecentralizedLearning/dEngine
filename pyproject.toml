@@ -52,3 +52,4 @@ include = ["dengine*"]
 [project.scripts]
 dengine-simulate = "dengine.bin.simulation:_cli"
 dengine-serve = "dengine.bin.serve:_main"
+dengine-client = "dengine.bin.client:_main"
