@@ -27,6 +27,18 @@ class ServerSettings(BaseSettings):
         extra="ignore",
     )
 
+    @property
+    def dengine_output_directory_path(self):
+        output_directory = Path(self.dengine_output_directory)
+        output_directory.mkdir(parents=True, exist_ok=True)
+        return output_directory
+
+    @property
+    def dengine_dataset_directory_path(self):
+        datasets_directory = Path(self.dengine_datasets_directory)
+        datasets_directory.mkdir(parents=True, exist_ok=True)
+        return datasets_directory
+
 
 settings = ServerSettings()
 
@@ -38,15 +50,10 @@ def inizialize_fastapi_app():
     app = FastAPI(lifespan=dependencies.lifespan)
     app.include_router(docs.router)
 
-    output_directory = Path(settings.dengine_output_directory)
-    assert output_directory.exists()
-    datasets_directory = Path(settings.dengine_datasets_directory)
-    assert datasets_directory.exists()
-
     app.include_router(
         simulation.SimulationAPI(
-            output_directory=output_directory,
-            datasets_directory=datasets_directory,
+            output_directory=settings.dengine_output_directory_path,
+            datasets_directory=settings.dengine_dataset_directory_path,
             api_base_url=settings.dengine_api_base_url,
             jwt_secret=settings.dengine_jwt_secret,
         )._router
