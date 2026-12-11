@@ -1,3 +1,7 @@
+build
+datasets/
+volumes/
+
 # VCS & IDEs
 .git
 .gitignore
