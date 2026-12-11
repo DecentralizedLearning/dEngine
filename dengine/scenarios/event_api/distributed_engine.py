@@ -85,6 +85,10 @@ class DistributedEngine(SyncEngine[GenericClient]):
             k: data_partitions for k in new_clients.keys()
         })
 
+    @property
+    def remote_URLS(self):
+        return [x.url for x in self._peers]
+
     def _client_step(self, timestamp: datetime, client: GenericClient):
         with client_on_device_context(client, self._device):
             client.update(
@@ -93,14 +97,30 @@ class DistributedEngine(SyncEngine[GenericClient]):
             if not self._disable_testing:
                 client.test(timestamp.timestamp(), self._test_data_mapping[client.UUID])
 
-    def get_all_clients(self) -> Sequence[GenericClient]:
+    def get_all_clients(self, depth: Optional[int] = None) -> Sequence[GenericClient]:
         local_clients = list(self.clients.values())
+        if depth == 0:
+            return local_clients
+        elif depth:
+            depth -= 1
+
         remote_clients = []
         for r_engine in self._peers:
             remote_clients.extend(
-                r_engine.get_all_clients()
+                r_engine.list_all_clients(depth)
             )
         return [*local_clients, *remote_clients]
+
+    def add_remote_engines(self, URLs: Sequence[str]) -> List[RemoteEngine]:
+        for url in URLs:
+            if url in self.remote_URLS:
+                raise ValueError(f"Already binded: {url}")
+        engines = [RemoteEngine(url) for url in URLs]
+        self._peers.extend(engines)
+        return engines
+
+    def get_remote_engines(self) -> List[RemoteEngine]:
+        return self._peers
 
 
 def get_local_clients(engine: SyncEngine):
