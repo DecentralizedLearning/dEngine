@@ -1,8 +1,10 @@
 import logging
-from typing import Sequence, List, Optional
+from typing import Sequence, List
+from datetime import timedelta
 from pathlib import Path
 
 from dengine import Depends
+from dengine.scenarios.event_api.events import Event, ParallelEvent, Synchronization, LocalTraining
 from dengine.bin.simulation import SimulationArguments, VerbosityLevel, load_engine
 from dengine.scenarios.decentralized import DecAvgClient
 from dengine.scenarios.event_api.remote_engine import RemoteClient
@@ -38,15 +40,9 @@ class Settings(ServerSettings):
 settings = Settings()
 
 
-def get_remote_clients_with_depth(engine: DistributedEngine, depth: Optional[int] = 0):
-    return [c for c in engine.get_all_clients(depth=depth) if isinstance(c, RemoteClient)]
-
-
 def create_engine() -> DistributedEngine[DecAvgClient]:
     engine = DistributedEngine[DecAvgClient](
         peers_api_base_url=settings.peers,
-        synchronization_mode="manual",
-        testing_mode="manual",
         raise_for_unknown_event=False,
     )
 
@@ -79,4 +75,23 @@ def create_engine() -> DistributedEngine[DecAvgClient]:
             f"{len(remote_clients)} remote client(s)."
         )
 
+    @engine.user_event(tag="local_train")
+    def train(
+        event: Event,
+        remote_clients: Sequence[RemoteClient] = Depends(get_remote_clients, depth=2),
+        local_clients: Sequence[DecAvgClient] = Depends(get_local_clients),
+    ):
+        training_events: Sequence[Event] = []
+        synch_events: Sequence[Event] = []
+        for _client in local_clients:
+            training_events.append(
+                LocalTraining(timestamp=event.timestamp + timedelta(seconds=1), client=_client.UUID)
+            )
+            synch_events.append(
+                Synchronization(timestamp=event.timestamp + timedelta(seconds=1, microseconds=1), src=_client.UUID, destinations=None),
+            )
+        return [
+            ParallelEvent(timestamp=synch_events[0].timestamp, events=synch_events, tag="PARALLEL_LOCAL_SYNCH", num_workers=len(local_clients)),
+            ParallelEvent(timestamp=training_events[0].timestamp, events=training_events, tag="PARALLEL_LOCAL_TRAINING", num_workers=len(local_clients)),
+        ]
     return engine
