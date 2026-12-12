@@ -2,7 +2,7 @@ import logging
 from typing import Sequence, List, Optional
 from pathlib import Path
 
-from dengine import Depends, Event
+from dengine import Depends
 from dengine.bin.simulation import SimulationArguments, VerbosityLevel, load_engine
 from dengine.scenarios.decentralized import DecAvgClient
 from dengine.scenarios.event_api.remote_engine import RemoteClient
@@ -69,8 +69,7 @@ def create_engine() -> DistributedEngine[DecAvgClient]:
         logging.info(f"[{engine.timestamp}] Initialized dEngine with")
 
     @engine.user_event(tag="health")
-    def handle_hello(
-        event: Event,
+    def healthcheck(
         remote_clients: Sequence[RemoteClient] = Depends(get_remote_clients, depth=2),
         local_clients: Sequence[DecAvgClient] = Depends(get_local_clients)
     ):
