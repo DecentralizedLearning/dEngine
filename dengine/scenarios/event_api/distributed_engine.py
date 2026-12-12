@@ -35,6 +35,7 @@ class DistributedEngine(SyncEngine[GenericClient]):
         self._clients: Dict[str, GenericClient] = {}
         self._max_communication_rounds = sys.maxsize
 
+        # Training and testing data are per-client since the user can load multiple configs at a time
         self._test_data_mapping: Dict[str, SupervisedDataset] = {}
         self._train_data_mapping: Dict[str, SupervisedDataset] = {}
         self._partitioning_mapping: Dict[str, TYPE_DATASET_PARTITIONING] = {}
@@ -88,6 +89,24 @@ class DistributedEngine(SyncEngine[GenericClient]):
     @property
     def remote_URLS(self):
         return [x.url for x in self._peers]
+
+    @property
+    def training_data(self):
+        raise AttributeError(
+            "Distributed engines support multiple configurations simultaneously; access 'training_data' on an individual client instead."
+        )
+
+    @property
+    def test_data(self):
+        raise AttributeError(
+            "Distributed engines support multiple configurations simultaneously; access 'test_data' on an individual client instead."
+        )
+
+    @property
+    def partitioning(self):
+        raise AttributeError(
+            "Distributed engines support multiple configurations simultaneously; access 'partitioning' on an individual client or configuration instead."
+        )
 
     def _client_step(self, timestamp: datetime, client: GenericClient):
         with client_on_device_context(client, self._device):
