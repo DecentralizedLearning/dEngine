@@ -14,19 +14,20 @@ WORKDIR /opt/app/dengine
 
 COPY pyproject.toml setup.py* requirements.txt* ./
 
-# Create minimal package stub so editable install succeeds and caches dependencies
 RUN mkdir -p dengine && touch dengine/__init__.py \
     && if [ "$TORCH_CPU" = "true" ]; then \
-        pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -e .[serve]; \
+        pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu \
+            ".[serve]"; \
     else \
-        pip install --no-cache-dir -e .[serve]; \
+        pip install --no-cache-dir \
+            ".[serve]"; \
     fi
 
+COPY . /opt/dengine
 
-RUN mkdir -p /opt/logs && chown -R dengine:dengine /opt/app /opt/logs
-RUN chown -R dengine:dengine /opt/app
+RUN pip install --no-cache-dir --no-deps --force-reinstall /opt/dengine
+
+RUN mkdir -p /opt/app/dengine/logs && chown -R dengine:dengine /opt/app
 USER dengine
-
-COPY . .
 
 CMD ["dengine-serve"]

@@ -123,9 +123,9 @@ class DistributedEngine(SyncEngine[GenericClient]):
         return self._peers
 
 
-def get_local_clients(engine: SyncEngine):
-    return [c for c in engine.get_all_clients() if not isinstance(c, RemoteClient)]
+def get_local_clients(engine: DistributedEngine):
+    return [c for c in engine.get_all_clients(depth=0) if not isinstance(c, RemoteClient)]
 
 
-def get_remote_clients(engine: SyncEngine):
-    return [c for c in engine.get_all_clients() if isinstance(c, RemoteClient)]
+def get_remote_clients(engine: DistributedEngine, depth: Optional[int] = None):
+    return [c for c in engine.get_all_clients(depth) if isinstance(c, RemoteClient)]
