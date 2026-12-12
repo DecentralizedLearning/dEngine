@@ -28,7 +28,7 @@ class RemoteClient(ClientInterface):
         uuid: str,
     ):
         self._uuid = uuid
-        self._scenario = scenario
+        self.scenario = scenario
 
     @property
     def UUID(self) -> str:
@@ -37,7 +37,7 @@ class RemoteClient(ClientInterface):
     @property
     def model(self):
         return _ModuleMock(
-            self._scenario.download_model(self.UUID)
+            self.scenario.download_model(self.UUID)
         )
 
     def synchronization(self, current_time: int):
