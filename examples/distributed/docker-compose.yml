@@ -1,10 +1,12 @@
 # Topology:
 #
-#    peer-entrypoint
-#     /           \
-# peer-1         peer-2
-#   |               |
-# peer-3         peer-4
+#        peer-entrypoint
+#         /           \
+#     peer-1         peer-2
+#       |               |
+#     peer-3         peer-4
+#         \           /
+#      dataset-downloader
 #
 
 x-dengine-peer: &dengine-peer
@@ -64,9 +66,19 @@ services:
     container_name: peer-3
     environment:
       DENGINE_OUTPUT_DIRECTORY: logs/peer-3
+    depends_on:
+      dengine-dataset-downloader: { condition: service_completed_successfully }
 
   dengine-peer-4:
     <<: *dengine-peer
     container_name: peer-4
     environment:
       DENGINE_OUTPUT_DIRECTORY: logs/peer-4
+    depends_on:
+      dengine-dataset-downloader: { condition: service_completed_successfully }
+
+  dengine-dataset-downloader:
+    <<: *dengine-peer
+    container_name: dataset-downloader
+    command: ["dengine-simulate", "--sanity_check", "--config", "config.yaml"]
+    restart: "no"
