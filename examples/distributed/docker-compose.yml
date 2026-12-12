@@ -80,5 +80,5 @@ services:
   dengine-dataset-downloader:
     <<: *dengine-peer
     container_name: dataset-downloader
-    command: ["dengine-simulate", "--sanity_check", "--config", "config.yaml"]
+    command: ["dengine-simulate", "--sanity_check", "--config", "config.yaml", "--output_directory", "logs/dataset-downloader"]
     restart: "no"
