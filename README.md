@@ -25,43 +25,104 @@ pip install git+https://github.com/DecentralizedLearning/dEngine.git
 This installs the `dengine` package along with its dependencies (PyTorch, torchvision, NetworkX, OmegaConf, Pydantic, scikit-learn, pandas, matplotlib, and others — see `pyproject.toml`).
 
 ## Quick start
+dEngine can be used at three levels of complexity:
+* **Configuration files** (easiest): compose built-in or custom YAML configs, no code required.
+* **Custom inheritance** (intermediate): subclass clients, scenarios, or strategies; requires some knowledge of dEngine's internals.
+* **Event engines** (advanced): build fully custom scenarios on top of the event-driven API.
 
-The [`examples/`](./examples) directory contains runnable projects. The simplest is `examples/MNIST`, which trains a small CNN on MNIST over a Barabási–Albert graph using decentralized averaging.
-
-You can also compose an experiment entirely from dEngine's built-in configs in code:
-
+The fastest way to get started is to combine the built-in configuration files. Pick one entry from each group below (callbacks can be combined), then build and run the engine:
 ```python
-import dengine
-from dengine import BUILTINS
-from dengine.bin.simulation import run_simulation, SimulationArguments, VerbosityLevel
+from pathlib import Path
 
-cfg = dengine.load_experiment_from_yamls(
-    [
-        BUILTINS.CORE.GRAPH.BA_SMALL,
-        BUILTINS.CORE.PARTITIONING.IID,
-        BUILTINS.CORE.DATASETS.MNIST,
-        BUILTINS.CORE.CLIENT.CLIENT_DECAVG_ADAM,
-        BUILTINS.CORE.SCENARIOS.DECENTRALIZED_HOMOGENOUS,
-    ],
-    experiments_directory_root="logs/",
+from dengine import (
+    load_experiment_from_yamls_deep_merge,
+    load_engine,
+    SimulationArguments,
+    VerbosityLevel,
+    BUILTINS
+)
+
+simulation_args = SimulationArguments(
+    gpus=[0],
+    torch_num_threads=1,
+    verbosity=VerbosityLevel.silent,
     seed=123,
+    resume_checkpoints=False,
+    sanity_check=False,
+    dump_stdout=False,
+    dataset_directory=Path("./datasets"),
+    output_directory=Path("./logs")
 )
 
-# Tweak the loaded config directly
-cfg.client.local_model.target = "CNNMnist"
-cfg.client.training_engine.arguments.update(
-    epochs=5, training_batch_size=32, validation_batch_size=128,
-)
+configurations = load_experiment_from_yamls_deep_merge(
+    files=[
+        # Choose one (or more for callbacks) among each group.
+        #
+        # ╔══════════════════╗
+        # ║ Scenario         ║
+        # ╚══════════════════╝
+        BUILTINS.V1.SCENARIOS.DECENTRALIZED_HOMOGENOUS,
+        # BUILTINS.V1.SCENARIOS.DECENTRALIZED_HETEROGENEOUS,
+        # BUILTINS.V1.SCENARIOS.FEDERATED_HOMOGENOUS,
+        # BUILTINS.V1.SCENARIOS.FEDERATED_HETEROGENEOUS,
+        # BUILTINS.V1.SCENARIOS.CENTRALIZED,
 
-args = SimulationArguments(
-    gpus=[0], dataset_directory="datasets/", output_directory="logs/",
-    dump_stdout=False, resume_checkpoints=False, sanity_check=False,
-    seed=123, torch_num_threads=1, verbosity=VerbosityLevel.info,
+        # ╔══════════════════╗
+        # ║ Graph (Topology) ║
+        # ╚══════════════════╝
+        BUILTINS.V1.GRAPH.BA_N50_M1,              # Barabási–Albert, m=1, 50 nodes
+        # BUILTINS.V1.GRAPH.BA_N10_M1,            # Barabási–Albert, m=1, 10 nodes
+        # BUILTINS.V1.GRAPH.ER_N50_P07,           # Erdős–Rényi, p=0.7, 50 nodes
+        # BUILTINS.V1.GRAPH.ER_N10_P07,           # Erdős–Rényi, p=0.7, 10 nodes
+        # BUILTINS.V1.GRAPH.STAR_N50,             # Star graph: one center node connected to 50 nodes
+        # BUILTINS.V1.GRAPH.STAR_N10,             # Star graph: one center node connected to 10 nodes
+        # BUILTINS.V1.GRAPH.COMPLETE_N50,         # Use this for Federated (convention: topology is ignored)
+        # BUILTINS.V1.GRAPH.CENTRALIZED_GRAPH,    # Use this for Centralized Scenario
+
+        # ╔══════════════════╗
+        # ║ Client           ║
+        # ╚══════════════════╝
+        BUILTINS.V1.CLIENT.CLIENT_DECAVG_ADAM,
+        # BUILTINS.V1.CLIENT.CLIENT_DECAVG_SELF_ADAM,
+        # BUILTINS.V1.CLIENT.CLIENT_DECAVG_SELF_WEIGHTED_ADAM,
+        # BUILTINS.V1.CLIENT.CLIENT_FEDERATED_ADAM,    # Use this for Federated Scenario
+        # BUILTINS.V1.CLIENT.CLIENT_CENTRALIZED_ADAM,  # Use this for Centralized Scenario
+
+        # ╔══════════════════╗
+        # ║ Dataset          ║
+        # ╚══════════════════╝
+        # BUILTINS.V1.DATASETS.CIFAR100,  # WideResNetClassifier (depth=28, widen_factor=10, dropout=0.3)
+        # BUILTINS.V1.DATASETS.CIFAR10,   # WideResNetClassifier (depth=10, widen_factor=5, dropout=0.3)
+        BUILTINS.V1.DATASETS.MNIST,       # CNNMnist (conv=[10, 20], kernel=5, fc=[320, 50], dropout=0.5)
+
+        # ╔══════════════════╗
+        # ║ Partitioning     ║
+        # ╚══════════════════╝
+        BUILTINS.V1.PARTITIONING.IID,             # IID over all classes
+        # BUILTINS.V1.PARTITIONING.IID_BALANCED,  # IID truncated so each class has an equal number of samples
+        # BUILTINS.V1.PARTITIONING.ZIPF_16,       # Zipf (alpha=1.6)
+
+        # ╔══════════════════╗
+        # ║ Callbacks        ║
+        # ╚══════════════════╝
+        # BUILTINS.V1.CALLBACKS.MODEL_DUMP_ON_LOCAL_TRAIN_END_CALLBACK,
+        BUILTINS.V1.CALLBACKS.LOSS_DUMP_CALLBACK,
+        # BUILTINS.V1.CALLBACKS.CONFUSION_MATRIX_DUMP_ON_COMM_ROUND_END_CALLBACK,
+        # BUILTINS.V1.CALLBACKS.CONFUSION_MATRIX_DUMP_ON_AGGREGATION_END,
+        # BUILTINS.V1.CALLBACKS.CONFUSION_MATRIX_DUMP_ON_TEST_INFERENCE_END,
+        # BUILTINS.V1.CALLBACKS.MODEL_DUMP_ON_EPOCH_END_CALLBACK,             # Use this for Centralized Scenario
+        # BUILTINS.V1.CALLBACKS.CONFUSION_MATRIX_DUMP_ON_EPOCH_END_CALLBACK,  # Use this for Centralized Scenario
+    ],
+    experiments_directory_root=str(simulation_args.output_directory.absolute()),
+    seed=simulation_args.seed,
 )
-run_simulation(args, cfg)
+engine = load_engine(simulation_args, configurations, verbose=False)
+engine.run()
 ```
 
-Once installed, dEngine also exposes a console entry point:
+Results (losses, checkpoints, confusion matrices, depending on the selected callbacks) are written to `output_directory`.
+
+dEngine also installs a command-line entry point:
 
 ```bash
 dengine-simulate --config <your_config.yml> --gpu 0 --output_directory logs/
@@ -69,7 +130,15 @@ dengine-simulate --config <your_config.yml> --gpu 0 --output_directory logs/
 
 Run `dengine-simulate --help` (or `python main.py --help` from an example) to see all CLI options, including `--sanity_check` to validate a config without running it, `--seed`, `--dataset_directory`, and `--resume_checkpoints`.
 
-More examples:
+### Where to go next
+
+The [`examples/`](./examples) directory contains runnable projects. A suggested learning path:
+
+1. **Overriding configs and running experiments in parallel** → [`examples/MNIST`](./examples/MNIST). Start here once your first built-in experiment runs.
+2. **Custom inheritance** → [`examples/HelloWorld`](./examples/HelloWorld). Shows how to customize clients and scenarios.
+3. **Event engines** → [`examples/events`](./examples/events/). Standard scenarios such as `VanillaDecentralizedSequential` or `VanillaFederatedScenario` implement `run` as a simple loop over communication rounds; event engines instead process a stream of events, which allows much more flexible (e.g. asynchronous or distributed) simulations.
+
+All examples:
 
 - [`examples/MNIST`](./examples/MNIST): minimal example of decentralized training on MNIST.
 - [`examples/HelloWorld`](./examples/HelloWorld): implements a complex use case involving advanced customization.

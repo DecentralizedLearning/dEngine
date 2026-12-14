@@ -1,0 +1,7 @@
+client:
+  target: FederatedClient
+  training_engine:
+    target: TrainingEngine
+    arguments:
+      optimizer: Adam
+      lr: 0.001

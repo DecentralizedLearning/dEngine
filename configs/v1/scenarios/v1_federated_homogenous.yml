@@ -1,0 +1,6 @@
+scenario:
+  target: VanillaFederatedScenario
+  arguments:
+    common_init: true
+    use_weighted_avg: true
+    max_communication_rounds: 200
