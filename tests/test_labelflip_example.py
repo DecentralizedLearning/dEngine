@@ -8,6 +8,7 @@ from unittest.mock import MagicMock, patch
 import torch
 
 import dengine.bin.simulation as simulation
+from dengine.config import ExperimentConfiguration
 
 EXAMPLE_DIR = Path(__file__).resolve().parents[1] / 'examples' / 'LabelFlip'
 UNBALANCED = 'Unbalanced Corruption,DecAvg,CNNMnist'
@@ -96,22 +97,32 @@ class TestLabelFlipMain(unittest.TestCase):
             self.assertNotIn('debug_skip_training', cfg.client.arguments)
             self.assertNotIn('debug_skip_test', cfg.client.arguments)
 
+    def assert_rejected_without_engine_load(self, *argv):
+        stub = EngineStub()
+        with self.assertRaises(SystemExit) as raised:
+            run_main(*argv, stub=stub)
+        self.assertIsInstance(raised.exception.code, int)
+        self.assertNotEqual(raised.exception.code, 0)
+        self.assertEqual(stub.loaded, [])
+        self.assertEqual(stub.ran, [])
+
     def test_concurrent_runs_is_not_accepted(self):
         # The flag was accepted but never read; the configurations always ran one after the other
-        with self.assertRaises(SystemExit):
-            run_main('--concurrent_runs', '2')
+        self.assert_rejected_without_engine_load('--concurrent_runs', '2')
 
     def test_dotlist_overrides_reach_every_configuration(self):
         stub = run_main(
             'scenario.arguments.max_communication_rounds=2',
             'graph.arguments.n=10',
             'client.training_engine.arguments.lr=1e-3',
+            'client.training_engine.arguments.epochs=2',
         )
         self.assertEqual(len(stub.loaded), 2)
         for cfg in stub.loaded:
             self.assertEqual(cfg.scenario.arguments['max_communication_rounds'], 2)
             self.assertEqual(cfg.graph.arguments['n'], 10)
             self.assertEqual(cfg.client.training_engine.arguments['lr'], 0.001)
+            self.assertEqual(cfg.client.training_engine.arguments['epochs'], 2)
             # The example's own overrides are kept
             self.assertEqual(cfg.client.training_engine.arguments['patience'], 5)
             self.assertEqual(cfg.dataset.train.target, 'load_corrupted_mnist')
@@ -120,19 +131,93 @@ class TestLabelFlipMain(unittest.TestCase):
     def test_dotlist_overrides_take_precedence_over_flags(self):
         stub = run_main(
             '--debug', '--num_parallel_clients', '4',
-            'scenario.arguments.max_communication_rounds=3',
             'scenario.arguments.num_parallel_clients=2',
         )
+        self.assertEqual(len(stub.loaded), 2)
         for cfg in stub.loaded:
-            self.assertEqual(cfg.scenario.arguments['max_communication_rounds'], 3)
+            self.assertEqual(cfg.scenario.arguments['max_communication_rounds'], 1)
             self.assertEqual(cfg.scenario.arguments['num_parallel_clients'], 2)
             self.assertTrue(cfg.dataset.train.arguments['use_cache'])
+            self.assertTrue(cfg.dataset.test.arguments['use_cache'])
             self.assertTrue(cfg.client.arguments['debug_skip_training'])
+            self.assertTrue(cfg.client.arguments['debug_skip_test'])
+
+    def test_parallel_clients_override_enables_dataset_cache(self):
+        stub = run_main('scenario.arguments.num_parallel_clients=3')
+        self.assertEqual(len(stub.loaded), 2)
+        for cfg in stub.loaded:
+            self.assertEqual(cfg.scenario.arguments['num_parallel_clients'], 3)
+            self.assertTrue(cfg.dataset.train.arguments['use_cache'])
+            self.assertTrue(cfg.dataset.test.arguments['use_cache'])
 
     def test_unknown_options_are_rejected(self):
-        for argument in ('--not_an_option', 'graph.arguments.n'):
-            with self.subTest(argument=argument), self.assertRaises(SystemExit):
-                run_main(argument)
+        for argument in ('--not_an_option', '--not_an_option=1', 'graph.arguments.n'):
+            with self.subTest(argument=argument):
+                self.assert_rejected_without_engine_load(argument)
+
+    def test_unsupported_or_misspelled_overrides_are_rejected(self):
+        bad_overrides = (
+            'scneario.arguments.max_communication_rounds=2',
+            'scenario.arguments.max_comm_rounds=2',
+            'partitioning[1].arguments.p=0.5',
+            'partitioning.arguments.validation_percentage=0.1',
+            'dataset.train.arguments.alpha=0.5',
+            'client.arguments.include_myself=true',
+        )
+        for override in bad_overrides:
+            with self.subTest(override=override):
+                self.assert_rejected_without_engine_load(override)
+
+    def test_invalid_override_values_are_rejected(self):
+        bad_cases = (
+            ('scenario.arguments.max_communication_rounds=0',),
+            ('scenario.arguments.max_communication_rounds=-2',),
+            ('scenario.arguments.max_communication_rounds=2.5',),
+            ('scenario.arguments.max_communication_rounds=true',),
+            ('scenario.arguments.num_parallel_clients=0',),
+            ('graph.arguments.n=1',),
+            ('graph.arguments.n=0',),
+            ('client.training_engine.arguments.epochs=0',),
+            ('client.training_engine.arguments.lr=0',),
+            ('client.training_engine.arguments.lr=-1e-3',),
+            ('client.training_engine.arguments.lr=nan',),
+            ('client.training_engine.arguments.lr=inf',),
+            ('client.training_engine.arguments.lr=.inf',),
+            ('client.training_engine.arguments.lr=not_a_number',),
+            ('client.training_engine.arguments.lr=[0.01]',),
+            ('client.training_engine.arguments.lr=',),
+            ('client.training_engine.arguments.lr=[1,2',),
+            ('=2',),
+            ('--num_parallel_clients', '0'),
+        )
+        for argv in bad_cases:
+            with self.subTest(argv=argv):
+                self.assert_rejected_without_engine_load(*argv)
+
+    def test_conflicting_debug_overrides_are_rejected(self):
+        conflicts = (
+            ('--debug', 'scenario.arguments.max_communication_rounds=2'),
+            ('--debug', 'scenario.arguments.max_communication_rounds=1000'),
+            ('--debug', 'client.arguments.debug_skip_training=false'),
+            ('--debug', 'client.arguments.debug_skip_test=false'),
+        )
+        for argv in conflicts:
+            with self.subTest(argv=argv):
+                self.assert_rejected_without_engine_load(*argv)
+
+        stub = run_main('--debug', 'scenario.arguments.max_communication_rounds=1')
+        self.assertEqual(len(stub.loaded), 2)
+        for cfg in stub.loaded:
+            self.assertEqual(cfg.scenario.arguments['max_communication_rounds'], 1)
+            self.assertTrue(cfg.client.arguments['debug_skip_training'])
+            self.assertTrue(cfg.client.arguments['debug_skip_test'])
+
+    def test_config_validation_error_exits_nonzero_before_engine_load(self):
+        def invalid_configurations(*_, **__):
+            return [ExperimentConfiguration()]
+
+        with patch.object(LABELFLIP, 'load_configurations', invalid_configurations):
+            self.assert_rejected_without_engine_load()
 
     def test_failure_names_only_the_failing_configuration(self):
         with self.assertRaises(RuntimeError) as raised:
