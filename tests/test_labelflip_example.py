@@ -110,6 +110,12 @@ class TestLabelFlipMain(unittest.TestCase):
         # The flag was accepted but never read; the configurations always ran one after the other
         self.assert_rejected_without_engine_load('--concurrent_runs', '2')
 
+    def test_config_option_is_rejected(self):
+        config = EXAMPLE_DIR.parents[1] / 'configs' / 'core' / 'core.yml'
+        with patch.object(LABELFLIP, 'load_configurations') as load_configurations:
+            self.assert_rejected_without_engine_load('--config', str(config))
+        load_configurations.assert_not_called()
+
     def test_dotlist_overrides_reach_every_configuration(self):
         stub = run_main(
             'scenario.arguments.max_communication_rounds=2',
