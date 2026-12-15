@@ -41,6 +41,8 @@ All the logic is in [`corruption.py`](corruption.py):
 
 ## Parameters
 
+These corruption and partitioning settings are fixed in `load_configurations()` in [`main.py`](main.py). They are not command-line overrides.
+
 | Key | Default here | Meaning |
 |---|---|---|
 | `dataset.train.arguments.alpha` | `1.0` | Blend weight of the collateral image (1 = full replacement) |
@@ -61,18 +63,27 @@ All the logic is in [`corruption.py`](corruption.py):
 
 Run from this directory, since `main.py` imports `corruption` as a local module.
 
+By default, `main.py` runs both 1000-round experiments sequentially, unbalanced first, with one parallel client. One configuration took about 10 hours on an RTX 2060 laptop GPU with `--num_parallel_clients 8`.
+
 ```bash
 # Validate the configurations without training
 python main.py --sanity_check
 
-# Run both experiments (unbalanced first, then balanced)
+# Run both full 1000-round experiments (unbalanced first, then balanced)
 python main.py --seed 123
 
 # Train clients in parallel within each simulation (enables dataset caching)
 python main.py --seed 123 --num_parallel_clients 25
 
-# Quick smoke test: build everything, skip training and testing
+# Run both experiments for two rounds with training
+python main.py scenario.arguments.max_communication_rounds=2
+
+# Quick smoke test with one round and no local training or client test calls
 python main.py --debug
 ```
 
-The standard simulator options also apply, e.g. `--gpu -1` for CPU, `--output_directory` and `--dataset_directory`.
+`--debug` runs one communication round without local training or client test inference and rejects conflicting round overrides. `ConfusionMatrixDumpOnAggregationEnd` still scores the clean test set after aggregation.
+
+The positive numeric overrides are `scenario.arguments.max_communication_rounds`, `scenario.arguments.num_parallel_clients`, `graph.arguments.n`, `client.training_engine.arguments.lr`, and `client.training_engine.arguments.epochs`. The learning rate must be finite, the other values must be integers, and the graph must have at least 2 nodes. Unsupported keys and invalid values produce a nonzero command-line error before the engine loads. The example does not support `--config`.
+
+Simulator options such as `--seed`, `--output_directory`, `--dataset_directory`, `--torch_num_threads`, `--dump_stdout`, and `--verbosity` also apply. Note that `VanillaDecentralizedSynch` selects CUDA automatically whenever `torch.cuda.is_available()`, so `--gpu -1` does not force CPU execution.

@@ -1,13 +1,16 @@
-from typing import Dict, Any
 from argparse import ArgumentParser
+import math
+from typing import Dict, Any, List, Tuple
 
+from omegaconf.errors import OmegaConfBaseException
 from pydantic import ValidationError
+from yaml import YAMLError
 
 from dengine.bin.args_parser import cli_argument_parser
 from dengine.config.builtins import BUILTINS
 from dengine.config.utils import convert_to_nested_dict
 from dengine import load_experiment_from_yamls
-from dengine.bin.simulation import load_engine, SimulationArguments
+from dengine.bin.simulation import load_engine, run_simulation, SimulationArguments
 from dengine.partitioning.iid import random_iid_balanced
 from dengine.partitioning.noniid import random_iid_balanced_with_class_majority_hub
 from dengine.models import CNNMnist
@@ -96,14 +99,45 @@ def load_configurations(
     ]
 
 
+ALLOWED_OVERRIDES: Dict[str, Tuple[type, int | float]] = {
+    "scenario.arguments.max_communication_rounds": (int, 1),
+    "scenario.arguments.num_parallel_clients": (int, 1),
+    # BA_MEDIUM uses m=1 (requiring n > m) and hub partitioning splits across n - 1 non-hub nodes
+    "graph.arguments.n": (int, 2),
+    "client.training_engine.arguments.lr": (float, 0.0),
+    "client.training_engine.arguments.epochs": (int, 1),
+}
+
+
+def _parse_override(arg: str) -> Tuple[str, Any]:
+    if arg.startswith("-") or "=" not in arg:
+        raise ValueError(f"unrecognized arguments: {arg}")
+    key, raw_value = arg.split("=", 1)
+    if key not in ALLOWED_OVERRIDES:
+        allowed = ", ".join(ALLOWED_OVERRIDES)
+        raise ValueError(f"unsupported override {key!r} (supported: {allowed})")
+    expected_type, minimum = ALLOWED_OVERRIDES[key]
+    expected = (
+        f"an integer >= {minimum}" if expected_type is int else "a finite number > 0"
+    )
+    try:
+        value = expected_type(raw_value)
+    except ValueError as exc:
+        raise ValueError(f"invalid override {arg!r}: expected {expected}") from exc
+    if (expected_type is int and value < minimum) or (
+        expected_type is float and (not math.isfinite(value) or value <= minimum)
+    ):
+        raise ValueError(f"invalid override {arg!r}: expected {expected}")
+    return key, value
+
+
+def dotlist_to_overrides(dotlist: List[str]) -> Dict[str, Any]:
+    """Parse and validate supported numeric key=value overrides."""
+    return dict(_parse_override(arg) for arg in dotlist)
+
+
 def main():
     parser = ArgumentParser()
-    parser.add_argument(
-        "--concurrent_runs",
-        type=int,
-        default=1,
-        help="Number of configurations to run in parallel (default: 1)."
-    )
     parser.add_argument(
         "--num_parallel_clients",
         type=int,
@@ -113,48 +147,89 @@ def main():
     parser.add_argument(
         "--debug",
         action="store_true",
-        help="Sets the argument client.arguments.debug_skip_training=true"
+        help="Quick smoke test: skips local training and testing and runs a single communication round"
     )
-    simulation_args, _ = cli_argument_parser(parser)
-    extra_arguments = parser.parse_args()
+    try:
+        simulation_args, _ = cli_argument_parser(parser)
+    except (
+        OmegaConfBaseException,
+        YAMLError,
+        ValueError,
+        TypeError,
+        KeyError,
+        IndexError,
+    ) as exc:
+        parser.error(str(exc))
+    if simulation_args.configs:
+        parser.error("--config is not supported by this example")
+    # Unknown arguments must be supported numeric dotlist overrides
+    extra_arguments, dotlist = parser.parse_known_args()
+    if not_dotlist := [arg for arg in dotlist if arg.startswith("-") or "=" not in arg]:
+        parser.error(f"unrecognized arguments: {' '.join(not_dotlist)}")
+    if extra_arguments.num_parallel_clients < 1:
+        parser.error("--num_parallel_clients must be >= 1")
+    if simulation_args.torch_num_threads < 1:
+        parser.error("--torch_num_threads must be >= 1")
+    try:
+        cli_overrides = dotlist_to_overrides(dotlist)
+    except ValueError as exc:
+        parser.error(str(exc))
 
     # ┌──────────────────────────────────┐
     # │  Configuration                   │
     # └──────────────────────────────────┘
+    num_parallel_clients = cli_overrides.get(
+        "scenario.arguments.num_parallel_clients",
+        extra_arguments.num_parallel_clients,
+    )
     client_parallelism_overrides = {}
-    if extra_arguments.num_parallel_clients > 1:
+    if num_parallel_clients > 1:
         client_parallelism_overrides = {
-            "scenario.arguments.num_parallel_clients": extra_arguments.num_parallel_clients,
+            "scenario.arguments.num_parallel_clients": num_parallel_clients,
             "dataset.train.arguments.use_cache": True,
             "dataset.test.arguments.use_cache": True,
         }
     debug_argument = {}
     if extra_arguments.debug:
+        if cli_overrides.get("scenario.arguments.max_communication_rounds", 1) != 1:
+            parser.error(
+                "--debug runs a single communication round and cannot be combined with "
+                "scenario.arguments.max_communication_rounds != 1"
+            )
         debug_argument = {
             "client.arguments.debug_skip_training": True,
-            "client.arguments.debug_skip_test": True
+            "client.arguments.debug_skip_test": True,
+            # ConfusionMatrixDumpOnAggregationEnd still scores the test set after every
+            # aggregation, so 1000 rounds would take hours even without training
+            "scenario.arguments.max_communication_rounds": 1,
         }
 
     try:
-        configurations = load_configurations(simulation_args, {**debug_argument, **client_parallelism_overrides})
-    except ValidationError as e:
-        print("\n❌ Failed to parse the configuration due to the following validation errors: ")
-        for err in e.errors():
-            loc = ".".join(str(part) for part in err['loc'])
-            print(f" - {loc}: {err['msg']} (type: {err.get('type', 'unknown')})")
-        return
+        configurations = load_configurations(
+            simulation_args,
+            {**client_parallelism_overrides, **cli_overrides, **debug_argument},
+        )
+    except ValidationError as exc:
+        details = "; ".join(
+            f"{'.'.join(str(part) for part in err['loc'])}: {err['msg']}"
+            for err in exc.errors()
+        )
+        parser.error(f"invalid configuration: {details}")
 
     # ┌──────────────────────────────────┐
     # │  Simulation                      │
     # └──────────────────────────────────┘
     for cfg in configurations:
         try:
+            if simulation_args.sanity_check:
+                run_simulation(simulation_args, cfg, verbose=False)
+                continue
             loaded_engine = load_engine(simulation_args, cfg, verbose=False)
             loaded_engine.run()
         except KeyboardInterrupt:
             return
         except Exception as e:
-            raise RuntimeError(f"Config {configurations} failed: {e}") from e
+            raise RuntimeError(f"Config {cfg.name} failed: {e}") from e
 
 
 if __name__ == "__main__":

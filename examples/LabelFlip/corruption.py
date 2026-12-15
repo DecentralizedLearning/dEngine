@@ -58,6 +58,8 @@ class CorruptedSupervisedDataset(SupervisedDataset):
         mixed = (1 - self.alpha) * x + self.alpha * x_partner
         self.data[idx] = mixed.round().clamp(0, 255).to(self.data.dtype)
         self.is_corrupted[idx] = True
+        # The cache is rebuilt only when self.data is a new object, which an in-place write is not
+        self._cache = None
 
 
 @register_dataset()
