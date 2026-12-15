@@ -41,6 +41,8 @@ All the logic is in [`corruption.py`](corruption.py):
 
 ## Parameters
 
+These corruption and partitioning settings are fixed in `load_configurations()` in [`main.py`](main.py); they are not command-line overrides.
+
 | Key | Default here | Meaning |
 |---|---|---|
 | `dataset.train.arguments.alpha` | `1.0` | Blend weight of the collateral image (1 = full replacement) |
@@ -61,20 +63,24 @@ All the logic is in [`corruption.py`](corruption.py):
 
 Run from this directory, since `main.py` imports `corruption` as a local module.
 
-A full run is long: one configuration (1000 rounds) takes about 10 hours on an RTX 2060 laptop GPU with `--num_parallel_clients 8`, and `main.py` runs two. Use `--sanity_check` or `--debug` for a quick check.
+By default, `main.py` runs both full 1000-round experiments sequentially (unbalanced first, then balanced). A full run is long: one configuration (1000 rounds) takes about 10 hours on an RTX 2060 laptop GPU with `--num_parallel_clients 8`, and `main.py` runs two. Use `--sanity_check` or `--debug` for a quick check.
 
 ```bash
 # Validate the configurations without training
 python main.py --sanity_check
 
-# Run both experiments (unbalanced first, then balanced)
+# Run both full 1000-round experiments (unbalanced first, then balanced)
 python main.py --seed 123
 
 # Train clients in parallel within each simulation (enables dataset caching)
 python main.py --seed 123 --num_parallel_clients 25
 
-# Quick smoke test: build everything, run one round without training
+# Quick smoke test: one round without local training or client test calls
 python main.py --debug
 ```
 
-The standard simulator options also apply, e.g. `--gpu -1` for CPU, `--output_directory` and `--dataset_directory`, as do configuration overrides such as `scenario.arguments.max_communication_rounds=2`.
+`--debug` always caps execution at 1 communication round and skips local training and client test inference (conflicting overrides are rejected), though `ConfusionMatrixDumpOnAggregationEnd` still scores the clean test set after aggregation in that round.
+
+`main.py` accepts a small set of positive numeric dotlist overrides: `scenario.arguments.max_communication_rounds`, `scenario.arguments.num_parallel_clients`, `graph.arguments.n` (integer `>= 2`), `client.training_engine.arguments.lr`, and `client.training_engine.arguments.epochs`. Unsupported override keys or invalid values exit with a nonzero command-line error before loading the engine.
+
+Simulator options such as `--seed`, `--output_directory`, `--dataset_directory`, `--torch_num_threads`, `--dump_stdout`, and `--verbosity` also apply. Note that `VanillaDecentralizedSynch` selects CUDA automatically whenever `torch.cuda.is_available()`, so `--gpu -1` does not force CPU execution.
