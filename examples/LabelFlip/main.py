@@ -2,7 +2,6 @@ from argparse import ArgumentParser
 import math
 from typing import Dict, Any, List, Tuple
 
-from omegaconf import OmegaConf
 from omegaconf.errors import OmegaConfBaseException
 from pydantic import ValidationError
 from yaml import YAMLError
@@ -117,58 +116,19 @@ def _parse_override(arg: str) -> Tuple[str, Any]:
     if key not in ALLOWED_OVERRIDES:
         allowed = ", ".join(ALLOWED_OVERRIDES)
         raise ValueError(f"unsupported override {key!r} (supported: {allowed})")
-    raw_text = raw_value.strip()
-    if not raw_text:
-        raise ValueError(f"invalid override {arg!r}: missing value")
-    try:
-        parsed = OmegaConf.from_dotlist([arg])
-        value = OmegaConf.select(parsed, key)
-    except (
-        OmegaConfBaseException,
-        YAMLError,
-        ValueError,
-        TypeError,
-        KeyError,
-        IndexError,
-        AssertionError,
-    ) as exc:
-        raise ValueError(f"invalid override {arg!r}: {exc}") from exc
-    if OmegaConf.is_config(value) or isinstance(value, bool):
-        raise ValueError(f"invalid override {arg!r}: expected a numeric value")
-
     expected_type, minimum = ALLOWED_OVERRIDES[key]
-    if expected_type is int:
-        try:
-            exact_int = int(raw_text)
-        except ValueError as exc:
-            raise ValueError(
-                f"invalid override {arg!r}: expected an integer >= {minimum}"
-            ) from exc
-        if not isinstance(value, int) or value != exact_int or value < minimum:
-            raise ValueError(
-                f"invalid override {arg!r}: expected an integer >= {minimum}"
-            )
-        return key, value
-
-    if not isinstance(value, (int, float)):
-        raise ValueError(f"invalid override {arg!r}: expected a finite number > 0")
+    expected = (
+        f"an integer >= {minimum}" if expected_type is int else "a finite number > 0"
+    )
     try:
-        exact_float = float(raw_text)
-        numeric_value = float(value)
-    except (ValueError, OverflowError) as exc:
-        raise ValueError(
-            f"invalid override {arg!r}: expected a finite number > 0"
-        ) from exc
-    if (
-        not (
-            math.isfinite(exact_float)
-            and math.isfinite(numeric_value)
-            and math.isclose(numeric_value, exact_float, rel_tol=1e-12, abs_tol=0.0)
-        )
-        or numeric_value <= minimum
+        value = expected_type(raw_value)
+    except ValueError as exc:
+        raise ValueError(f"invalid override {arg!r}: expected {expected}") from exc
+    if (expected_type is int and value < minimum) or (
+        expected_type is float and (not math.isfinite(value) or value <= minimum)
     ):
-        raise ValueError(f"invalid override {arg!r}: expected a finite number > 0")
-    return key, numeric_value
+        raise ValueError(f"invalid override {arg!r}: expected {expected}")
+    return key, value
 
 
 def dotlist_to_overrides(dotlist: List[str]) -> Dict[str, Any]:
@@ -198,9 +158,10 @@ def main():
         TypeError,
         KeyError,
         IndexError,
-        AssertionError,
     ) as exc:
         parser.error(str(exc))
+    if simulation_args.configs:
+        parser.error("--config is not supported by this example")
     # Unknown arguments must be supported numeric dotlist overrides
     extra_arguments, dotlist = parser.parse_known_args()
     if not_dotlist := [arg for arg in dotlist if arg.startswith("-") or "=" not in arg]:
