@@ -4,6 +4,7 @@ from typing import Any, Dict, Sequence, Tuple
 
 import torch
 from torch import Tensor
+from torch.nn.utils.rnn import pad_sequence
 from datasets import load_dataset
 from transformers import AutoTokenizer
 
@@ -11,14 +12,31 @@ from dengine.dataset import SupervisedDataset, NamedSupervisedDatasetCollection
 from dengine.dataset.decorators import register_dataset
 
 
+LOSS_MASK_VALUE = -100
+
+
 def text_data_collator(
     batch: Sequence[Tuple[Tensor, Any]],
     pad_token_id: int
 ) -> Dict[str, Tensor]:
-    input_ids = torch.stack([torch.as_tensor(x) for x, _ in batch]).long()
-    attention_mask = (input_ids != pad_token_id).long()
-    labels = input_ids.masked_fill(attention_mask == 0, -100)
-    return {"input_ids": input_ids, "attention_mask": attention_mask, "labels": labels}
+    X, Y = [], []
+    for _x, _y in batch:
+        _x = torch.as_tensor(_x)
+        _x = _x[_x != pad_token_id]
+
+        _y = torch.as_tensor(_y)
+        _y = _y[_y != pad_token_id]
+
+        X.append(torch.cat([_x, _y]))
+        Y.append(torch.cat([
+            torch.full_like(_x, LOSS_MASK_VALUE),
+            _y
+        ]))
+
+    X = pad_sequence(X, batch_first=True, padding_value=pad_token_id).long()
+    attention_mask = (X != pad_token_id).long()
+    labels = pad_sequence(Y, batch_first=True, padding_value=LOSS_MASK_VALUE).long()
+    return {"input_ids": X, "attention_mask": attention_mask, "labels": labels}
 
 
 @lru_cache(maxsize=None)
