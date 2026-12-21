@@ -62,7 +62,7 @@ All the logic is in [`corruption.py`](corruption.py):
 Run from this directory, since `main.py` imports `corruption` as a local module.
 
 ```bash
-# Validate the configurations without training
+# Print both resolved configurations and exit before loading the dataset
 python main.py --sanity_check
 
 # Run both experiments (unbalanced first, then balanced)
@@ -71,8 +71,10 @@ python main.py --seed 123
 # Train clients in parallel within each simulation (enables dataset caching)
 python main.py --seed 123 --num_parallel_clients 25
 
-# Quick smoke test: build everything, skip training and testing
-python main.py --debug
+# Run two communication rounds per configuration without local training or client testing
+python main.py --debug scenario.arguments.max_communication_rounds=2
 ```
 
-The standard simulator options also apply, e.g. `--gpu -1` for CPU, `--output_directory` and `--dataset_directory`.
+`--debug` alone keeps the default 1,000 rounds. The aggregation callback still evaluates the clean test set.
+
+Use `--output_directory` and `--dataset_directory` to choose where to store results and data.
