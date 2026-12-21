@@ -3,6 +3,7 @@ from typing import Literal, Dict
 import torch
 from torch import Tensor
 from torch.nn import Module
+from torch.nn.utils.rnn import pad_sequence
 import torch.nn.functional as F
 from torch.optim import Optimizer
 from torch.utils.data import DataLoader
@@ -14,7 +15,7 @@ from dengine.models import ModuleBase
 from dengine.training_strategies.decorators import register_local_training
 from dengine.training_strategies.local_update_strategy import EarlyStoppingBase, training_step_output
 
-from .datasets import text_data_collator
+from .datasets import text_data_collator, LOSS_MASK_VALUE
 from .models import HF_Transformers_LLM
 
 PartialState()
@@ -93,12 +94,12 @@ class HF_Transformers_LLM_TrainingEngine(EarlyStoppingBase):
             # Next-token prediction: logits at t predict the label at t+1
             shift_logits = logits[:, :-1].float()
             shift_labels = batch["labels"][:, 1:]
-            mask = shift_labels != -100
+            mask = shift_labels != LOSS_MASK_VALUE
 
             # (B, L-1) log p(target token); 0 at ignored positions
             logp = -F.cross_entropy(
                 shift_logits.transpose(1, 2), shift_labels,
-                ignore_index=-100, reduction="none",
+                ignore_index=LOSS_MASK_VALUE, reduction="none",
             )
             # Per-sample mean NLL over the real tokens
             loss = -(logp * mask).sum(dim=1) / mask.sum(dim=1).clamp(min=1)
@@ -107,4 +108,5 @@ class HF_Transformers_LLM_TrainingEngine(EarlyStoppingBase):
             losses.append(loss.cpu())
 
         net.train(was_training)
-        return {"output": torch.cat(token_logps), "loss": torch.cat(losses)}
+        token_logps = pad_sequence([row for logp in token_logps for row in logp], batch_first=True)
+        return {"output": token_logps, "loss": torch.cat(losses)}
