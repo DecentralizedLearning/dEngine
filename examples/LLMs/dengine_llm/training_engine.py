@@ -44,11 +44,11 @@ class HF_Transformers_LLM_TrainingEngine(EarlyStoppingBase):
             logging_strategy="no",
             disable_tqdm=not self.verbose,
         )
-        pad_id = model.tokenizer.pad_token_id
+        pad_id, eos_id = model.tokenizer.pad_token_id, model.tokenizer.eos_token_id
         trainer = Trainer(
             model=model.lora,
             train_dataset=self._training_data,
-            data_collator=lambda batch: text_data_collator(batch, pad_id),
+            data_collator=lambda batch: text_data_collator(batch, pad_id, eos_id),
             args=training_args,
         )
         train_output = trainer.train()
@@ -77,16 +77,17 @@ class HF_Transformers_LLM_TrainingEngine(EarlyStoppingBase):
         was_training = net.training
         net.eval()
 
-        pad_id = model.tokenizer.pad_token_id
+        pad_id, eos_id = model.tokenizer.pad_token_id, model.tokenizer.eos_token_id
         loader = DataLoader(
             data,
             batch_size=self._validation_batch_size,
             shuffle=False,
-            collate_fn=lambda batch: text_data_collator(batch, pad_id),
+            collate_fn=lambda batch: text_data_collator(batch, pad_id, eos_id),
         )
         dev = next(net.parameters()).device
 
-        token_logps, losses = [], []
+        token_logps = []
+        nll_sum, n_tokens = 0.0, 0
         for batch in loader:
             batch = {k: v.to(dev) for k, v in batch.items()}
             logits = net(input_ids=batch["input_ids"], attention_mask=batch["attention_mask"]).logits
@@ -101,12 +102,14 @@ class HF_Transformers_LLM_TrainingEngine(EarlyStoppingBase):
                 shift_logits.transpose(1, 2), shift_labels,
                 ignore_index=LOSS_MASK_VALUE, reduction="none",
             )
-            # Per-sample mean NLL over the real tokens
-            loss = -(logp * mask).sum(dim=1) / mask.sum(dim=1).clamp(min=1)
+            # Accumulate NLL over all real tokens, as the HF Trainer does
+            nll_sum += float(-(logp * mask).sum())
+            n_tokens += int(mask.sum())
 
             token_logps.append(logp.cpu())
-            losses.append(loss.cpu())
 
         net.train(was_training)
         token_logps = pad_sequence([row for logp in token_logps for row in logp], batch_first=True)
-        return {"output": token_logps, "loss": torch.cat(losses)}
+        # Token-level mean NLL (same averaging as the training loss)
+        loss = torch.tensor([nll_sum / max(n_tokens, 1)])
+        return {"output": token_logps, "loss": loss}
