@@ -13,11 +13,13 @@ from dengine.dataset.decorators import register_dataset
 
 
 LOSS_MASK_VALUE = -100
+PROMPT_TEMPLATE = "{}\nAnswer:\n"
 
 
 def text_data_collator(
     batch: Sequence[Tuple[Tensor, Any]],
-    pad_token_id: int
+    pad_token_id: int,
+    eos_token_id: int,
 ) -> Dict[str, Tensor]:
     X, Y = [], []
     for _x, _y in batch:
@@ -26,6 +28,7 @@ def text_data_collator(
 
         _y = torch.as_tensor(_y)
         _y = _y[_y != pad_token_id]
+        _y = torch.cat([_y, _y.new_tensor([eos_token_id])])
 
         X.append(torch.cat([_x, _y]))
         Y.append(torch.cat([
@@ -90,7 +93,8 @@ def _load_and_tokenize_hf_dataset(
                 max_length=tokenizer_max_length,
                 padding="max_length",
             )["input_ids"]
-        return {"data": enc(batch[data_key]), "targets": enc(batch[targets_key])}
+        prompts = [PROMPT_TEMPLATE.format(t) for t in batch[data_key]]
+        return {"data": enc(prompts), "targets": enc(batch[targets_key])}
 
     dataset = dataset.map(
         _tokenize,
