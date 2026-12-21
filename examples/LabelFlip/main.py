@@ -1,11 +1,12 @@
 from typing import Dict, Any
 from argparse import ArgumentParser
 
+from omegaconf import OmegaConf
 from pydantic import ValidationError
 
 from dengine.bin.args_parser import cli_argument_parser
 from dengine.config.builtins import BUILTINS
-from dengine.config.utils import convert_to_nested_dict
+from dengine.config.utils import convert_to_nested_dict, nameify_callables
 from dengine import load_experiment_from_yamls
 from dengine.bin.simulation import load_engine, SimulationArguments
 from dengine.partitioning.iid import random_iid_balanced
@@ -42,7 +43,8 @@ def load_configurations(
         "dataset.train.arguments.collateral_label": 4,
         "dataset.train.arguments.alpha": 1.
     }
-    OVERRIDES.update(overrides)
+    # CLI overrides are nested, so keep sibling settings from the example.
+    OVERRIDES = OmegaConf.merge(nameify_callables(convert_to_nested_dict(OVERRIDES)), overrides)
 
     balanced_corruption_config = load_experiment_from_yamls(
         files=FILES,
@@ -113,10 +115,14 @@ def main():
     parser.add_argument(
         "--debug",
         action="store_true",
-        help="Sets the argument client.arguments.debug_skip_training=true"
+        help="Skip local training and client testing without changing the round count"
     )
-    simulation_args, _ = cli_argument_parser(parser)
-    extra_arguments = parser.parse_args()
+    simulation_args, overrides = cli_argument_parser(parser)
+    extra_arguments, dotlist = parser.parse_known_args()
+    # A mistyped flag such as --sanity_chek must not start a training run.
+    for arg in dotlist:
+        if arg.startswith("-") or "=" not in arg:
+            parser.error(f"expected a key=value override, got {arg!r}")
 
     # ┌──────────────────────────────────┐
     # │  Configuration                   │
@@ -136,12 +142,19 @@ def main():
         }
 
     try:
-        configurations = load_configurations(simulation_args, {**debug_argument, **client_parallelism_overrides})
+        configurations = load_configurations(simulation_args, OmegaConf.merge(
+            convert_to_nested_dict(client_parallelism_overrides), overrides, convert_to_nested_dict(debug_argument)
+        ))
     except ValidationError as e:
         print("\n❌ Failed to parse the configuration due to the following validation errors: ")
         for err in e.errors():
             loc = ".".join(str(part) for part in err['loc'])
             print(f" - {loc}: {err['msg']} (type: {err.get('type', 'unknown')})")
+        return
+
+    if simulation_args.sanity_check:
+        for cfg in configurations:
+            print(cfg.model_dump_json(indent=2))
         return
 
     # ┌──────────────────────────────────┐
