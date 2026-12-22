@@ -1,0 +1,13 @@
+client:
+  arguments:
+    include_myself: false
+    use_weighted_avg: false
+  local_model:
+    target: OVERRIDE_CLIENT_LOCAL_MODEL
+  target: DecAvgClient
+  training_engine:
+    target: TrainingEngine
+    arguments:
+      lr: 0.001
+      sgd_momentum: 0.9
+      optimizer: SGD
