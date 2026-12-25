@@ -1,0 +1,10 @@
+client:
+  target: DecAvgClient
+  arguments:
+    include_myself: true
+    use_weighted_avg: false
+  training_engine:
+    target: TrainingEngine
+    arguments:
+      optimizer: Adam
+      lr: 0.001

@@ -90,3 +90,48 @@ class BUILTINS:
             DECENTRALIZED_HETEROGENOUS = get_config('decentralized_heterogenous.yml', 'configs/core/scenarios/decentralized_heterogenous.yml')
             DECENTRALIZED_HOMOGENOUS = get_config('decentralized_homogenous.yml', 'configs/core/scenarios/decentralized_homogenous.yml')
             FEDERATED = get_config('federated.yml', 'configs/core/scenarios/federated.yml')
+
+    class V1:
+
+        class CALLBACKS:
+            CONFUSION_MATRIX_DUMP_ON_AGGREGATION_END = get_config('v1_confusion_matrix_dump_on_aggregation_end.yml', 'configs/v1/callbacks/v1_confusion_matrix_dump_on_aggregation_end.yml')
+            CONFUSION_MATRIX_DUMP_ON_COMM_ROUND_END_CALLBACK = get_config('v1_confusion_matrix_dump_on_comm_round_end_callback.yml', 'configs/v1/callbacks/v1_confusion_matrix_dump_on_comm_round_end_callback.yml')
+            CONFUSION_MATRIX_DUMP_ON_EPOCH_END_CALLBACK = get_config('v1_confusion_matrix_dump_on_epoch_end_callback.yml', 'configs/v1/callbacks/v1_confusion_matrix_dump_on_epoch_end_callback.yml')
+            CONFUSION_MATRIX_DUMP_ON_TEST_INFERENCE_END = get_config('v1_confusion_matrix_dump_on_test_inference_end.yml', 'configs/v1/callbacks/v1_confusion_matrix_dump_on_test_inference_end.yml')
+            LOSS_DUMP_CALLBACK = get_config('v1_loss_dump_callback.yml', 'configs/v1/callbacks/v1_loss_dump_callback.yml')
+            MODEL_DUMP_ON_EPOCH_END_CALLBACK = get_config('v1_model_dump_on_epoch_end_callback.yml', 'configs/v1/callbacks/v1_model_dump_on_epoch_end_callback.yml')
+            MODEL_DUMP_ON_LOCAL_TRAIN_END_CALLBACK = get_config('v1_model_dump_on_local_train_end_callback.yml', 'configs/v1/callbacks/v1_model_dump_on_local_train_end_callback.yml')
+
+        class CLIENT:
+            CLIENT_CENTRALIZED_ADAM = get_config('v1_client_centralized_adam.yml', 'configs/v1/client/v1_client_centralized_adam.yml')
+            CLIENT_DECAVG_ADAM = get_config('v1_client_decavg_adam.yml', 'configs/v1/client/v1_client_decavg_adam.yml')
+            CLIENT_DECAVG_SELF_ADAM = get_config('v1_client_decavg_self_adam.yml', 'configs/v1/client/v1_client_decavg_self_adam.yml')
+            CLIENT_DECAVG_SELF_WEIGHTED_ADAM = get_config('v1_client_decavg_self_weighted_adam.yml', 'configs/v1/client/v1_client_decavg_self_weighted_adam.yml')
+            CLIENT_FEDERATED_ADAM = get_config('v1_client_federated_adam.yml', 'configs/v1/client/v1_client_federated_adam.yml')
+
+        class DATASETS:
+            CIFAR10 = get_config('v1_cifar10.yml', 'configs/v1/datasets/v1_cifar10.yml')
+            CIFAR100 = get_config('v1_cifar100.yml', 'configs/v1/datasets/v1_cifar100.yml')
+            MNIST = get_config('v1_mnist.yml', 'configs/v1/datasets/v1_mnist.yml')
+
+        class GRAPH:
+            BA_N10_M1 = get_config('v1_ba_n10_m1.yml', 'configs/v1/graph/v1_ba_n10_m1.yml')
+            BA_N50_M1 = get_config('v1_ba_n50_m1.yml', 'configs/v1/graph/v1_ba_n50_m1.yml')
+            CENTRALIZED_GRAPH = get_config('v1_centralized_graph.yml', 'configs/v1/graph/v1_centralized_graph.yml')
+            COMPLETE_N50 = get_config('v1_complete_n50.yml', 'configs/v1/graph/v1_complete_n50.yml')
+            ER_N10_P07 = get_config('v1_er_n10_p07.yml', 'configs/v1/graph/v1_er_n10_p07.yml')
+            ER_N50_P07 = get_config('v1_er_n50_p07.yml', 'configs/v1/graph/v1_er_n50_p07.yml')
+            STAR_N10 = get_config('v1_star_n10.yml', 'configs/v1/graph/v1_star_n10.yml')
+            STAR_N50 = get_config('v1_star_n50.yml', 'configs/v1/graph/v1_star_n50.yml')
+
+        class PARTITIONING:
+            IID = get_config('v1_iid.yml', 'configs/v1/partitioning/v1_iid.yml')
+            IID_BALANCED = get_config('v1_iid_balanced.yml', 'configs/v1/partitioning/v1_iid_balanced.yml')
+            ZIPF_16 = get_config('v1_zipf_16.yml', 'configs/v1/partitioning/v1_zipf_16.yml')
+
+        class SCENARIOS:
+            CENTRALIZED = get_config('v1_centralized.yml', 'configs/v1/scenarios/v1_centralized.yml')
+            DECENTRALIZED_HETEROGENEOUS = get_config('v1_decentralized_heterogeneous.yml', 'configs/v1/scenarios/v1_decentralized_heterogeneous.yml')
+            DECENTRALIZED_HOMOGENOUS = get_config('v1_decentralized_homogenous.yml', 'configs/v1/scenarios/v1_decentralized_homogenous.yml')
+            FEDERATED_HETEROGENEOUS = get_config('v1_federated_heterogeneous.yml', 'configs/v1/scenarios/v1_federated_heterogeneous.yml')
+            FEDERATED_HOMOGENOUS = get_config('v1_federated_homogenous.yml', 'configs/v1/scenarios/v1_federated_homogenous.yml')

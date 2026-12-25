@@ -12,9 +12,15 @@ def make_tree():
     return defaultdict(make_tree)
 
 
+def rename(s: str):
+    return (
+        s.replace("V1_", "")
+    )
+
+
 def tree2dict(obj):
     if isinstance(obj, defaultdict):
-        return dict({k: tree2dict(v) for k, v in obj.items()})
+        return dict({rename(k): tree2dict(v) for k, v in obj.items()})
     return obj
 
 

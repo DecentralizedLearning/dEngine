@@ -9,7 +9,7 @@ import importlib
 import inspect
 from pathlib import Path
 from types import ModuleType
-from typing import Optional, Type, TypeVar, List, Union, Tuple, Dict, Any
+from typing import Optional, Type, TypeVar, List, Union, Tuple, Dict, Any, Literal
 
 from omegaconf import OmegaConf
 from pydantic.v1.utils import deep_update
@@ -76,10 +76,19 @@ def nameify_callables(data: Any) -> Any:
     return data
 
 
-def load_experiment_from_yamls(
+def deep_update_callbacks_concat(base: Dict[str, Any], new: Dict[str, Any]) -> Dict[str, Any]:
+    callbacks = base.get("callbacks", []) + new.get("callbacks", [])
+    merged = deep_update(base, new)
+    if callbacks:
+        merged["callbacks"] = callbacks
+    return merged
+
+
+def _load_experiment_from_yamls(
     files: List[Path],
     validator: Type[TT] = ExperimentConfiguration,
     overrides: Dict = {},
+    merge: Literal["override", "deep"] = "override",
     **kwargs,
 ) -> TT:
     exp_name = []
@@ -91,7 +100,10 @@ def load_experiment_from_yamls(
             logging.info(f'Overwriting configuration with: {f}')
             data = yaml.safe_load(content)
             data = replace_env_variables(data)
-            config.update(data)
+            if merge == "deep":
+                config = deep_update_callbacks_concat(config, data)
+            else:
+                config.update(data)
             name = data['name'] if 'name' in data else f.stem
             exp_name.append(name)
 
@@ -109,6 +121,24 @@ def load_experiment_from_yamls(
             ': ' + datetime.now().strftime("%Y-%m-%d %H:%M:%S")
         )
     return validator(**config)
+
+
+def load_experiment_from_yamls(
+    files: List[Path],
+    validator: Type[TT] = ExperimentConfiguration,
+    overrides: Dict = {},
+    **kwargs,
+) -> TT:
+    return _load_experiment_from_yamls(files, validator, overrides, merge="override", **kwargs)
+
+
+def load_experiment_from_yamls_deep_merge(
+    files: List[Path],
+    validator: Type[TT] = ExperimentConfiguration,
+    overrides: Dict = {},
+    **kwargs,
+) -> TT:
+    return _load_experiment_from_yamls(files, validator, overrides, merge="deep", **kwargs)
 
 
 def load_configuration_module(
